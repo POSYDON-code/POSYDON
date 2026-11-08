@@ -30,7 +30,7 @@ from posydon.utils.common_functions import convert_metallicity_to_string
 from posydon.utils.posydonwarning import Pwarn
 
 # Messages written by the schedulers when the walltime is exceeded
-TIME_LIMIT_MESSAGES = ("DUE TO TIME LIMIT",)
+TIME_LIMIT_MESSAGES = ("DUE TO TIME LIMIT", "job killed: walltime")
 
 def get_ini_file(args):
     '''Find and select the INI file for the population synthesis run.

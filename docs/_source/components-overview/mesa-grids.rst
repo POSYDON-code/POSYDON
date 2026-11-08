@@ -40,8 +40,8 @@ Learn more about the MESA ini file content and how to use it in your own code.
 Job schedulers
 ~~~~~~~~~~~~~~
 
-Learn how to run grids, populations and the pipeline with SLURM, and how the
-scheduler layer of the command line tools works.
+Learn how to run grids, populations and the pipeline with SLURM or PBS (e.g.
+ALCF Crux).
 
 .. toctree::
 
