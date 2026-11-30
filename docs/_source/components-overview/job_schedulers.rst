@@ -125,7 +125,9 @@ POSYDON *packs* array tasks onto nodes instead:
 
 The job scripts export the environment of ``qsub`` (``-V``), as SLURM does
 by default, so submit them from a shell with your POSYDON environment
-activated. The scripts change into the submission directory when they start.
+activated. The scripts change into the submission directory when they start,
+and set ``OMP_NUM_THREADS`` to the cores of a task: PBS itself sets it to all
+CPUs of a node (256 on ALCF Crux), even with ``-V``.
 
 To pack tasks, POSYDON needs the size of a node, and the job scripts need the
 system's MPI launcher and any site-specific resources. Nothing is assumed:
