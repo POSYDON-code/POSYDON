@@ -323,6 +323,11 @@ class PBSScheduler(Scheduler):
         """Shell lines of the PBS script."""
         # PBS starts jobs in the home directory
         lines = ['cd "${PBS_O_WORKDIR:-.}"']
+        # PBS sets OMP_NUM_THREADS to all CPUs of a node (256 on ALCF Crux),
+        # also with -V: set it to the cores of a task (setup lines, e.g. of
+        # MESA grids, may set it again)
+        cpus = max(int(job.cpus_per_task or 1), 1)
+        lines.append(f"export OMP_NUM_THREADS={cpus}")
         if any(has_placeholder(text, 'job_end')
                for text in job.all_commands()):
             if job.walltime is None:
@@ -397,7 +402,6 @@ class PBSScheduler(Scheduler):
                   + '/"${POSYDON_QUEUE_ID}.failed"')
         lines = [f"export POSYDON_ARRAY_JOB_ID={PBS_JOB_NUMBER}",
                  f"export POSYDON_QUEUE_ID={PBS_JOB_NUMBER}_$(date +%s)",
-                 f"export OMP_NUM_THREADS=${{OMP_NUM_THREADS:-{cpus}}}",
                  f"{launcher} {runner_text} {command_text}",
                  # the ranks end with exit code 0 even if tasks failed (else
                  # the launcher would stop all ranks); fail the job here

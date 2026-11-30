@@ -141,9 +141,9 @@ class TestPBSWorkQueue:
         scheduler = totest.PBSScheduler(tasks_per_node=64, max_nodes=2)
         lines = scheduler.body(self.grid_job(1000))
         i = lines.index(launch(lines))
-        assert lines[i - 2] == \
+        assert lines[i - 1] == \
             "export POSYDON_QUEUE_ID=${PBS_JOBID%%.*}_$(date +%s)"
-        assert lines[i - 1] == "export OMP_NUM_THREADS=${OMP_NUM_THREADS:-2}"
+        assert "export OMP_NUM_THREADS=2" in lines
         assert launch(lines).startswith(MPIEXEC + " -n 128 --ppn 64 --depth 2 ")
         assert "--nranks 128 --ntasks 1000 --task-count 1000 " \
             "--queue .task_queue --failures .task_queue -- run {task_id}" \
@@ -176,8 +176,7 @@ class TestPBSWorkQueue:
         lines = scheduler.body(self.grid_job(ppn, cpus))
         assert f"--depth {depth} " in launch(lines)
         # threads of a task: its cores, not the spacing
-        assert lines[lines.index(launch(lines)) - 1] == \
-            f"export OMP_NUM_THREADS=${{OMP_NUM_THREADS:-{cpus}}}"
+        assert f"export OMP_NUM_THREADS={cpus}" in lines
 
 
 class TestFailedTasks:
@@ -215,11 +214,12 @@ class TestPBSBody:
         assert scheduler.body(job) == [
             'cd "${PBS_O_WORKDIR:-.}"',
             SEARCH,
+            # not taken from the environment: PBS sets it to the whole node
+            "export OMP_NUM_THREADS=1",
             "export POSYDON_JOB_END=$(( $(date +%s) + 3600 ))",
             "export A=${PBS_JOBID%%.*}",
             "export POSYDON_ARRAY_JOB_ID=${PBS_JOBID%%.*}",
             "export POSYDON_QUEUE_ID=${PBS_JOBID%%.*}_$(date +%s)",
-            "export OMP_NUM_THREADS=${OMP_NUM_THREADS:-1}",
             MPIEXEC + " -n 50 --ppn 28 --depth 4 --cpu-bind depth python -m "
             "posydon.CLI.schedulers.task_runner --nranks 50 --ntasks 50 "
             "--task-count 50 --log './logs/popsyn_{job_id}_{task_id}.out' "
@@ -247,7 +247,14 @@ class TestPBSBody:
         job = JobSpec(name="a", commands=["compress-mesa ."],
                       launched_command="python merge.py")
         assert totest.PBSScheduler().body(job) == [
-            'cd "${PBS_O_WORKDIR:-.}"', "compress-mesa .", "python merge.py"]
+            'cd "${PBS_O_WORKDIR:-.}"', "export OMP_NUM_THREADS=1",
+            "compress-mesa .", "python merge.py"]
+        # setup lines (e.g. of MESA grids) can set it again
+        job = JobSpec(name="a", cpus_per_task=4,
+                      setup=["export OMP_NUM_THREADS=8"], commands=["run"])
+        lines = totest.PBSScheduler().body(job)
+        assert lines.index("export OMP_NUM_THREADS=4") < \
+            lines.index("export OMP_NUM_THREADS=8")
 
     def test_job_end_needs_walltime(self):
         job = JobSpec(name="a", commands=["run {job_end}"])
