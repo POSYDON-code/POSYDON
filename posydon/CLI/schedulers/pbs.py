@@ -87,6 +87,8 @@ JOB_END_VARIABLE = 'POSYDON_JOB_END'
 
 # Ways of assigning array tasks to the ranks of a packed job
 TASK_ORDERS = ('dynamic', 'static')
+# a job line setting the number of OpenMP threads
+OMP_EXPORT = re.compile(r"\s*export\s+OMP_NUM_THREADS=")
 
 
 def pbs_job_name(name):
@@ -324,10 +326,12 @@ class PBSScheduler(Scheduler):
         # PBS starts jobs in the home directory
         lines = ['cd "${PBS_O_WORKDIR:-.}"']
         # PBS sets OMP_NUM_THREADS to all CPUs of a node (256 on ALCF Crux),
-        # also with -V: set it to the cores of a task (setup lines, e.g. of
-        # MESA grids, may set it again)
-        cpus = max(int(job.cpus_per_task or 1), 1)
-        lines.append(f"export OMP_NUM_THREADS={cpus}")
+        # also with -V: set it to the cores of a task, unless the job's own
+        # lines do (e.g. MESA grids)
+        if not any(OMP_EXPORT.match(line)
+                   for line in list(job.setup) + list(job.commands)):
+            cpus = max(int(job.cpus_per_task or 1), 1)
+            lines.append(f"export OMP_NUM_THREADS={cpus}")
         if any(has_placeholder(text, 'job_end')
                for text in job.all_commands()):
             if job.walltime is None:

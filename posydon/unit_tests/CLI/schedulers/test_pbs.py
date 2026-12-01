@@ -249,12 +249,14 @@ class TestPBSBody:
         assert totest.PBSScheduler().body(job) == [
             'cd "${PBS_O_WORKDIR:-.}"', "export OMP_NUM_THREADS=1",
             "compress-mesa .", "python merge.py"]
-        # setup lines (e.g. of MESA grids) can set it again
-        job = JobSpec(name="a", cpus_per_task=4,
-                      setup=["export OMP_NUM_THREADS=8"], commands=["run"])
-        lines = totest.PBSScheduler().body(job)
-        assert lines.index("export OMP_NUM_THREADS=4") < \
-            lines.index("export OMP_NUM_THREADS=8")
+        # set once: not by the backend if the job's lines set it (MESA grids)
+        for setup, commands in ((["export OMP_NUM_THREADS=8"], ["run"]),
+                                ([], ["  export OMP_NUM_THREADS=8", "run"])):
+            job = JobSpec(name="a", cpus_per_task=4, setup=setup,
+                          commands=commands)
+            lines = totest.PBSScheduler().body(job)
+            assert [line for line in lines if "OMP_NUM_THREADS" in line] == \
+                [setup[0] if setup else commands[0]]
 
     def test_job_end_needs_walltime(self):
         job = JobSpec(name="a", commands=["run {job_end}"])
