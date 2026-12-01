@@ -268,6 +268,48 @@ def skip_finished(grid_param_dict, args, outfile_name='out.txt'):
     sys.stdout.flush()
     return True
 
+def run_single_star(grid_param_dict, args, work_dir, final_dir):
+    """Run the formation steps of a single star grid point.
+
+    Each step starts from the model of the step before. If a step is stopped
+    at the maximum run time (--max-run-time), the remaining steps are not
+    run: they would start from an unfinished model. The output so far is
+    then in final_dir, with the marker of the stopped run.
+
+    Returns
+    -------
+    bool
+        True if a step was stopped at the maximum run time.
+    """
+    last_step = len(args.mesa_star1_inlist_project) - 1
+    for index, inlist_step in enumerate(args.mesa_star1_inlist_project):
+        # single_HMS star has only step0, metallicity is required but not new_Z
+        # single_HeMS star has step0, step1, step2, last two steps require metallicity
+        # but only step1 requires new_Z
+        if index == last_step:
+            create_star_formation(grid_param_dict['initial_mass'], work_dir, inlist_step, grid_param_dict['initial_z'], False)
+        elif index == 1:
+            create_star_formation(grid_param_dict['initial_mass'], work_dir, inlist_step, grid_param_dict['initial_z'], True)
+        else :
+            create_star_formation(grid_param_dict['initial_mass'], work_dir, inlist_step)
+        stopped = run_mesa(args.mesa_star1_executable, work_dir, final_dir,
+                           outfile_name='out_star1_formation_step{0}.txt'.format(index),
+                           keep_profiles=args.keep_profiles, keep_photos=args.keep_photos,
+                           job_end=args.job_end, job_before_end=args.job_before_end,
+                           keep_work_dir=index<last_step,
+                           max_run_time=args.max_run_time)
+        if stopped:
+            if index < last_step:
+                print("Formation step {0} stopped at the maximum run time, "
+                      "skipping the remaining steps".format(index))
+                sys.stdout.flush()
+                # the output was copied to final_dir: remove the working copy
+                if os.path.realpath(work_dir) != os.path.realpath(final_dir):
+                    os.chdir(final_dir)
+                    shutil.rmtree(work_dir, ignore_errors=True)
+            return True
+    return False
+
 def create_working_directory(grid_param_dict, args):
     """Function to build the directory name and make inlists for a given grid point
 
@@ -645,6 +687,9 @@ def run_mesa(mesa_executable, work_dir, final_dir, **kwargs):
             Working directory (i.e. where the mesa exectuable should run)
         final_dir:
             When completed where would you like the output to go
+
+        Returns True if MESA was stopped at its maximum run time
+        (`max_run_time`), otherwise False.
     """
 
     outfile_name = kwargs.pop('outfile_name', 'out.txt')
@@ -653,6 +698,7 @@ def run_mesa(mesa_executable, work_dir, final_dir, **kwargs):
     keep_work_dir = kwargs.pop('keep_work_dir', False)
     max_run_time = kwargs.pop('max_run_time', None)
 
+    stopped = False
     os.chdir(work_dir)
     if not work_dir == final_dir:
         child_ID = os.fork()
@@ -665,7 +711,8 @@ def run_mesa(mesa_executable, work_dir, final_dir, **kwargs):
         if max_run_time is None:
             os.system(command)
         else:
-            execute_with_time_limit(command, max_run_time, work_dir)
+            stopped = execute_with_time_limit(command, max_run_time,
+                                              work_dir)
 
         if not keep_profiles:
             if os.path.exists(os.path.join(work_dir, 'LOGS')):
@@ -703,7 +750,7 @@ def run_mesa(mesa_executable, work_dir, final_dir, **kwargs):
     os.chdir(final_dir)
     print("Done")
 
-    return
+    return stopped
 
 def get_next_grid_point(psycris_inifile_path, grid, n_new_points, **kwargs):
     """Sample a new grid point
@@ -1096,22 +1143,7 @@ if __name__ == '__main__':
         work_dir, final_dir = create_working_directory(grid_param_dict, args)
 
         # run the single star grid
-        for index, inlist_step in enumerate(args.mesa_star1_inlist_project):
-            # single_HMS star has only step0, metallicity is required but not new_Z
-            # single_HeMS star has step0, step1, step2, last two steps require metallicity
-            # but only step1 requires new_Z
-            if index == last_step:
-                create_star_formation(grid_param_dict['initial_mass'], work_dir, inlist_step, grid_param_dict['initial_z'], False)
-            elif index == 1:
-                create_star_formation(grid_param_dict['initial_mass'], work_dir, inlist_step, grid_param_dict['initial_z'], True)
-            else :
-                create_star_formation(grid_param_dict['initial_mass'], work_dir, inlist_step)
-            run_mesa(args.mesa_star1_executable, work_dir, final_dir,
-                     outfile_name='out_star1_formation_step{0}.txt'.format(index),
-                     keep_profiles=args.keep_profiles, keep_photos=args.keep_photos,
-                     job_end=args.job_end, job_before_end=args.job_before_end,
-                     keep_work_dir=index<last_step,
-                     max_run_time=args.max_run_time)
+        run_single_star(grid_param_dict, args, work_dir, final_dir)
 
         sys.exit(0)
 
