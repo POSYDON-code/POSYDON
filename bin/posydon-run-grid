@@ -303,12 +303,17 @@ def run_single_star(grid_param_dict, args, work_dir, final_dir):
                 print("Formation step {0} stopped at the maximum run time, "
                       "skipping the remaining steps".format(index))
                 sys.stdout.flush()
-                # the output was copied to final_dir: remove the working copy
-                if os.path.realpath(work_dir) != os.path.realpath(final_dir):
-                    os.chdir(final_dir)
-                    shutil.rmtree(work_dir, ignore_errors=True)
+                remove_working_copy(work_dir, final_dir)
             return True
     return False
+
+def remove_working_copy(work_dir, final_dir):
+    """Remove the working directory of a run whose output was copied to
+    final_dir (after a step stopped at the maximum run time, when the
+    next steps, which would move it, are not run)."""
+    if os.path.realpath(work_dir) != os.path.realpath(final_dir):
+        os.chdir(final_dir)
+        shutil.rmtree(work_dir, ignore_errors=True)
 
 def create_working_directory(grid_param_dict, args):
     """Function to build the directory name and make inlists for a given grid point
@@ -957,6 +962,19 @@ def do_child_process_logic(comm, grid, args, star1_formation=False, star2_format
     sys.stdout.flush()
 
 
+def stop_capped_grid_point(step, index, work_dir, final_dir):
+    """End a binary grid point whose precursor run (`step` `index`) was
+    stopped at the maximum run time: the later steps and the binary run
+    would start from its unfinished model. Its output and the marker are
+    in final_dir, so it counts as finished, like a capped binary run.
+
+    Returns an empty result (no binary run)."""
+    print("The {0} {1} stopped at the maximum run time, skipping the rest "
+          "of the grid point".format(step, index))
+    sys.stdout.flush()
+    remove_working_copy(work_dir, final_dir)
+    return pandas.DataFrame()
+
 def run_grid_point(grid, star1_formation, star2_formation,
                    grid_param_dict, binary_controls, binary_job,
                    star1_binary_controls, star1_binary_job,
@@ -982,8 +1000,12 @@ def run_grid_point(grid, star1_formation, star2_formation,
                 create_star_formation(grid_param_dict['m1'], work_dir, inlist_step)
             elif index == 1:
                 create_star_formation(grid_param_dict['m1'], work_dir, inlist_step, grid_param_dict['initial_z'], True)
-            run_mesa(args.mesa_star1_executable, work_dir, final_dir, keep_work_dir=True,
-                     outfile_name='out_star1_formation_step{0}.txt'.format(index))
+            if run_mesa(args.mesa_star1_executable, work_dir, final_dir,
+                        keep_work_dir=True,
+                        outfile_name='out_star1_formation_step{0}.txt'.format(index),
+                        max_run_time=args.max_run_time):
+                return stop_capped_grid_point('star1 formation step', index,
+                                              work_dir, final_dir)
 
     # are we first generating a model before running binary for the second star?
     if star2_formation:
@@ -996,8 +1018,12 @@ def run_grid_point(grid, star1_formation, star2_formation,
                 create_star_formation(grid_param_dict['m2'], work_dir, inlist_step)
             elif index == 1:
                 create_star_formation(grid_param_dict['m2'], work_dir, inlist_step, grid_param_dict['initial_z'], True)
-            run_mesa(args.mesa_star2_executable, work_dir, final_dir, keep_work_dir=True,
-                     outfile_name='out_star2_formation_step{0}.txt'.format(index))
+            if run_mesa(args.mesa_star2_executable, work_dir, final_dir,
+                        keep_work_dir=True,
+                        outfile_name='out_star2_formation_step{0}.txt'.format(index),
+                        max_run_time=args.max_run_time):
+                return stop_capped_grid_point('star2 formation step', index,
+                                              work_dir, final_dir)
 
     # now we can create the grid specific binary inlists and run the binary executable
     create_binary_inlists(binary_controls, binary_job,
