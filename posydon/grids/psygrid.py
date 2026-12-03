@@ -1729,6 +1729,14 @@ class PSyGrid:
         return {name: row[name] for name in row.dtype.names}
 
     def get_pandas_initial_final(self):
+       """Convert the initial/final values into a single Pandas dataframe.
+
+        Returns
+        -------
+        Pandas data frame
+            Containing the initial and final values.
+
+        """
         def _frame(arr, names):
             df = pd.DataFrame(np.asarray(arr))
             df.columns = names
