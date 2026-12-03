@@ -294,7 +294,7 @@ class PowerLawMassRatio:
             rng = np.random.default_rng()
 
         u = rng.uniform(size=size)
-        if np.isclose(self.alpha, -1.0):
+        if self.alpha == -1:
             q = self.q_min * (self.q_max / self.q_min)**u
         else:
             k = self.alpha + 1.0
