@@ -79,7 +79,7 @@ from posydon.interpolation.preprocessing import (
     find_normalization_evaluation_matrix,
 )
 from posydon.utils.gridutils import _get_grid_column, _get_grid_columns
-from posydon.utils.interpolators import compress_all_labels, decompress_all_labels
+from posydon.utils.interpolators import compress_all_labels, decompress_labels
 from posydon.utils.posydonwarning import Pwarn
 
 eps = 1.0e-16
@@ -797,12 +797,15 @@ class IFInterpolator:
         filename : str
             Path or filename where the object should be saved (e.g., 'interpolator.pkl').
         """
+
+        if hasattr(self, "load_mode") and self.load_mode:
+            print("Cannot save interpolator after it has been loaded, only after it has been trained")
+            return
+
         triangulations = self.training_grid.pop("triangulations", None)
 
         compress_all_labels(self.training_grid["final_classes"])
 
-        if hasattr(self, "old_discrete_out_keys"):
-            self.discrete_out_keys = old_discrete_out_keys
 
         try:
             with open(filename, 'wb') as f:
@@ -826,11 +829,7 @@ class IFInterpolator:
         with open(filename, 'rb') as f:
             obj = pickle.load(f)
 
-        decompress_all_labels(obj.training_grid["final_classes"])
-
         # keeping only specified triangulations
-
-        obj.old_discrete_out_keys = obj.discrete_out_keys.copy()
         new_discrete_out_keys = []
 
         triangulation_keys = ["interpolation_class", "mt_history"]
@@ -839,6 +838,16 @@ class IFInterpolator:
             if sn_model in k or k in triangulation_keys:
                 new_discrete_out_keys.append(k)
 
+        # decompress the class labels only for the schemes kept above; the rest
+        # are never used after loading and would cost ~1.5 GB per process on HMS-HMS
+        final_classes = obj.training_grid["final_classes"]
+        for k in list(final_classes):
+            if k in new_discrete_out_keys:
+                final_classes[k] = decompress_labels(*final_classes[k])
+            else:
+                del final_classes[k]
+
+        obj.load_mode = True
         obj.discrete_out_keys = new_discrete_out_keys
         obj.nearest_neighbor_mode = nearest_neighbor_mode
 
