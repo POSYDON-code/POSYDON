@@ -1729,7 +1729,7 @@ class PSyGrid:
         return {name: row[name] for name in row.dtype.names}
 
     def get_pandas_initial_final(self):
-       """Convert the initial/final values into a single Pandas dataframe.
+        """Convert the initial/final values into a single Pandas dataframe.
 
         Returns
         -------
