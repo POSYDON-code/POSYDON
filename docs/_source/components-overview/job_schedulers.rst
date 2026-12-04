@@ -143,7 +143,8 @@ all (options given explicitly take precedence):
    * - ``crux``
      - ALCF Crux: ``cores_per_node=128``, ``memory_per_node=256G``,
        ``select=system=crux``, ``filesystems=home:eagle``,
-       ``launcher=pals``, ``chunk_resources=False`` (whole nodes)
+       ``launcher=pals``, ``chunk_resources=False`` (whole nodes),
+       ``rerunnable=True`` (see :ref:`preemption`)
 
 .. list-table:: PBS options
    :header-rows: 1
@@ -196,8 +197,9 @@ all (options given explicitly take precedence):
      - Export the environment of ``qsub`` (default: ``True``).
    * - ``rerunnable``
      - ``True`` writes ``#PBS -r y``, ``False`` writes ``#PBS -r n``; not set
-       by default. A rerunnable job is restarted **from the beginning**, e.g.
-       after being preempted (see below).
+       by default (``True`` with ``site=crux``). A rerunnable job is requeued
+       and restarted **from the beginning**, e.g. after being preempted; one
+       that isn't may be deleted instead (see :ref:`preemption`).
    * - ``task_stats``
      - Directory in which each array task's start, end, CPU time and peak
        memory are recorded (see :ref:`task_stats`). Off by default.
@@ -258,13 +260,14 @@ ALCF Crux queues
    * - ``workq-route``
      - 1-176
      - 24 h
-     - Routes to ``workq``: 20 jobs queued or running and 10 running per
-       project; use it for production runs
+     - Routes to ``workq``: 20 jobs queued and 10 running per project; use
+       it for production runs. Jobs can be preempted by ``debug`` jobs (see
+       :ref:`preemption`)
    * - ``preemptable``
      - 1-10
      - 72 h
-     - Up to 20 jobs per project; jobs can be **killed without warning** when
-       jobs are submitted to ``demand``
+     - 20 jobs queued and 10 running per project; jobs can be **killed
+       without warning** when jobs are submitted to ``demand``
    * - ``demand``
      - 1-64
      - 1 h
@@ -272,20 +275,38 @@ ALCF Crux queues
 
 Check the current limits with ``qstat -Qf <queue>``.
 
+.. _preemption:
+
 Preemption and reruns
 ---------------------
 
 A preempted job is killed as a whole: all its nodes and all array tasks
-packed into it. With ``rerunnable=True`` PBS restarts the job script **from
-the beginning**, so every task of the job is run again:
+packed into it. Jobs in ``preemptable`` are preempted by ``demand`` jobs. On
+Crux, jobs in ``workq`` can be preempted too: ``debug`` is an express queue,
+and when a ``debug`` job finds no free node, the scheduler preempts the job
+that started **most recently** (``qmgr -c "list sched"`` shows
+``preempt_sort = min_time_since_start``). A job that has just started is
+therefore the most likely to be hit. The scheduler first tries to requeue
+the job and deletes it if it isn't rerunnable; ``qstat -xf <job>`` then
+shows ``Exit_status = 143`` and the comment ``terminated by Scheduler``.
+
+With ``rerunnable=True`` (the default with ``site=crux``), PBS requeues the
+job with the same job ID, so dependent jobs (e.g. the popsyn merge job) stay
+attached, and restarts the job script **from the beginning**. Every task of
+the job is run again:
 
 - MESA grids: set ``skip_finished_runs=True`` in the ``[run_parameters]``
   section of the grid ini. ``posydon-run-grid`` then skips grid points whose
   directory already contains a finished MESA run (one with a termination
   code), instead of deleting and rerunning them. Unfinished runs start from
-  the beginning.
-- Population synthesis: don't make the jobs rerunnable; after a kill,
-  ``posydon-popsyn check`` creates a rescue job for the missing batches only.
+  the beginning. ``posydon-setup-grid`` warns if the jobs are rerunnable but
+  ``skip_finished_runs`` isn't set.
+- Population synthesis: all tasks start again, and their new batch files
+  replace the old ones. Since the tasks of a job finish at about the same
+  time, little is lost compared with a rescue. Alternatively, set
+  ``--scheduler_option rerunnable=False``; after a kill,
+  ``posydon-popsyn check`` then creates a rescue job for the missing batches
+  only.
 
 Smaller jobs (fewer nodes) lose less when they are killed.
 

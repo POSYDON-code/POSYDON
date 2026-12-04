@@ -1145,6 +1145,13 @@ if __name__ == '__main__':
     if run_parameters['skip_finished_runs'] and slurm['job_array']:
         # keep finished grid points when a job is rerun
         command_line += ' --skip-finished'
+    elif (scheduler is not None and slurm['job_array']
+          and scheduler.settings.get('rerunnable')):
+        Pwarn("The grid jobs are rerunnable (e.g. after a preemption), but "
+              "skip_finished_runs is not set: a rerun job runs all its grid "
+              "points again, also the finished ones. Set "
+              "skip_finished_runs=True in [run_parameters] to keep them.",
+              "InappropriateValueWarning")
     if run_parameters['max_run_time'] is not None:
         # stop MESA runs taking longer (e.g. with collapsed timesteps)
         command_line += ' --max-run-time {0}'.format(

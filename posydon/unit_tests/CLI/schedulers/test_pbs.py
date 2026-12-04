@@ -93,7 +93,7 @@ class TestPBSDirectives:
             "#PBS -N p1e_00_merge", "#PBS -l select=2:system=crux",
             "#PBS -l place=scatter", "#PBS -l walltime=48:00:00",
             "#PBS -l filesystems=home:eagle", "#PBS -A SkAI",
-            "#PBS -q workq", "#PBS -V", "#PBS -j oe",
+            "#PBS -q workq", "#PBS -V", "#PBS -r y", "#PBS -j oe",
             "#PBS -o logs/job_job.out", "#PBS -m abe",
             "#PBS -M me@x.edu"]
         # no comments on directive lines (not allowed by PBS)
@@ -386,9 +386,11 @@ class TestSitesAndPortability:
             ("system=crux", "home:eagle")
         assert settings['chunk_resources'] is False
         assert settings['mpiexec_search'] == totest.PALS_MPIEXEC_SEARCH
+        assert settings['rerunnable'] is True
         job = JobSpec(name="a", mem_per_cpu="4.5G",
                       array=ArraySpec(command="c", n_tasks=56))
         assert "#PBS -l select=1:system=crux" in scheduler.directives(job)
+        assert "#PBS -r y" in scheduler.directives(job)
         assert "--ppn 56 --depth 2 " in launch(scheduler.body(job))
 
     def test_explicit_options_win(self):
@@ -397,6 +399,12 @@ class TestSitesAndPortability:
         assert scheduler.settings['cores_per_node'] == 64
         assert scheduler.settings['select'] == "system=crux:foo=1"
         assert scheduler.settings['memory_per_node'] == "256G"
+
+    def test_crux_not_rerunnable(self):
+        # an explicit False is kept, not replaced by the site's True
+        scheduler = totest.PBSScheduler(site="crux", rerunnable="False")
+        assert scheduler.settings['rerunnable'] is False
+        assert "#PBS -r n" in scheduler.directives(JobSpec(name="a"))
 
     def test_unknown_site(self):
         with pytest.raises(ValueError, match="Unknown site 'nowhere'"):

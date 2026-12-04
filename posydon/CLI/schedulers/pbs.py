@@ -72,6 +72,10 @@ SITES = {
         'mpiexec_search': PALS_MPIEXEC_SEARCH,
         # ALCF allocates whole nodes; no per-chunk cores or memory requested
         'chunk_resources': False,
+        # jobs of express queues (e.g. debug) preempt the most recently
+        # started job, also in workq; a job that isn't rerunnable is then
+        # deleted instead of requeued
+        'rerunnable': True,
     },
 }
 
@@ -170,9 +174,10 @@ class PBSScheduler(Scheduler):
         Export the environment of qsub to the job ("-V"), as SLURM does by
         default (default: True).
     rerunnable : bool
-        Write "-r y" (True) or "-r n" (False); not set by default. A
-        rerunnable job is restarted from the beginning after e.g. being
-        preempted.
+        Write "-r y" (True) or "-r n" (False); not set by default (True
+        with site="crux"). A rerunnable job is requeued and restarted from
+        the beginning after e.g. being preempted; otherwise it may be
+        deleted.
     task_stats : str
         Directory in which the task runner records the start, end, CPU time
         and peak memory of each array task (see
