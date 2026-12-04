@@ -365,15 +365,21 @@ end. Summarize them with:
 which prints the numbers of finished, failed and unfinished tasks, the
 distribution of run times and peak memory, and a suggested ``tasks_per_node``
 for the measured peak memory (on other systems give the node size with
-``--cores-per-node`` and ``--memory-per-node`` instead of ``--site``).
+``--cores-per-node`` and ``--memory-per-node`` instead of ``--site``). Add
+``--job <job ID>`` to summarize one job when the directory holds several
+(e.g. after a rescue).
+
+The peak memory is each task's resident memory, which counts memory shared
+between the tasks of a node (e.g. data loaded once per node) in full for
+every task, so the suggested ``tasks_per_node`` is cautious in that case.
 
 
 ALCF Crux examples
 ------------------
 
 Population synthesis, e.g. 1 million binaries per metallicity in 56 tasks
-on one node (each task needs up to about 3.8 GB; ``--mem_per_cpu 4.5G``
-gives 56 tasks per node):
+on one node (with the v2.4 defaults each task needs up to about 3.8 GB;
+``--mem_per_cpu 4.5G`` gives 56 tasks per node):
 
 .. code-block:: bash
 
@@ -385,6 +391,19 @@ gives 56 tasks per node):
 
 Run populations from a directory on Eagle rather than from your home
 directory.
+
+The memory per task depends on the POSYDON version, the data and the ini
+file. For another setup, measure it first: set the population up with
+``--scheduler_option task_stats=stats`` and a small ``number_of_binaries``
+(e.g. 20000), run it, and summarize it with ``task_stats`` (see
+:ref:`task_stats`). Set ``--mem_per_cpu`` to the peak plus about 1 GB; a node
+then holds 256 GB divided by that many tasks. If the tasks of a node need
+more memory than it has, they usually don't fail with an error but slow
+down or stall until the walltime.
+
+The run time per binary can vary severalfold between otherwise identical
+runs: the tasks read the grids from Eagle while evolving and load Python
+from the home file system, and both are shared with all other jobs.
 
 MESA grid (``posydon-setup-grid --submission-type pbs --inifile grid.ini``),
 in the grid ini file:
