@@ -83,6 +83,29 @@ class TestRunTask:
         assert code == 0
         assert "5 1 2 0 ['1', '5']" in capfd.readouterr().out
 
+    @pytest.mark.parametrize("with_log", [True, False])
+    def test_run_task_has_no_input(self, tmp_path, with_log):
+        # a question to the user gets end-of-file at once instead of reading
+        # the runner's own input (here a pipe answering "y")
+        ask = [sys.executable, "-c",
+               "import sys\n"
+               "try:\n"
+               "    sys.exit(0 if input('Continue? ') == 'y' else 8)\n"
+               "except EOFError:\n"
+               "    sys.exit(7)"]
+        log = str(tmp_path / "task.out") if with_log else None
+        read_end, write_end = os.pipe()
+        os.write(write_end, b"y\n")
+        saved_stdin = os.dup(0)
+        os.dup2(read_end, 0)
+        try:
+            code = totest.run_task(ask, 0, "1", 1, log_file=log)
+        finally:
+            os.dup2(saved_stdin, 0)
+            for fd in (saved_stdin, read_end, write_end):
+                os.close(fd)
+        assert code == 7
+
     def test_run_task_log_in_cwd(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         code = totest.run_task([sys.executable, "-c", "exit(3)"], 0, "1", 1,

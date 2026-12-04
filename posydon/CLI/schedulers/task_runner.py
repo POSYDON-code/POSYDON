@@ -158,12 +158,17 @@ def _execute(cmd, env, stdout=None):
 
     The resource usage (from os.wait4) covers the command and the child
     processes it waited for, e.g. MESA started by posydon-run-grid.
+
+    The command gets no input (stdin from /dev/null): a task asking a
+    question, e.g. whether to download missing data, reads end-of-file at
+    once and fails, instead of possibly waiting on the launcher's input
+    until the walltime.
     """
     if stdout is None:
-        process = subprocess.Popen(cmd, env=env)
+        process = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL)
     else:
-        process = subprocess.Popen(cmd, env=env, stdout=stdout,
-                                   stderr=subprocess.STDOUT)
+        process = subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=stdout, stderr=subprocess.STDOUT)
     _, status, usage = os.wait4(process.pid, 0)
     process.returncode = os.waitstatus_to_exitcode(status)
     return process.returncode, usage
