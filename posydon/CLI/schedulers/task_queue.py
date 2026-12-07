@@ -11,8 +11,8 @@ The ranks coordinate through a directory on a shared file system: it holds a
 single counter file `next_<n>`, where n is the position (in the list of
 tasks) of the next task to hand out. A rank claims position n by renaming
 the file to `next_<n+1>`. A rename should succeed for exactly one process,
-also across the nodes of a shared file system like Lustre. On ALCF's Eagle
-(Lustre), however, two ranks once both claimed the same position. Each
+also across the nodes of a shared file system like Lustre. On a Lustre file
+system, however, two ranks were seen to both claim the same position. Each
 claim is therefore confirmed by creating a file `claimed_<n>` exclusively
 (O_EXCL): a rank that finds it already there skips the position. No locks
 are used, so a rank that dies cannot block the others.

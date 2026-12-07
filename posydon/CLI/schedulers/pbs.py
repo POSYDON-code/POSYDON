@@ -1,6 +1,6 @@
 """PBS Pro backend of POSYDON's job scheduler interface.
 
-PBS sites like ALCF Crux schedule whole nodes (jobs never share a node) and
+Many PBS sites schedule whole nodes (jobs never share a node) and
 allow only a few jobs or array subjobs per project. Translating each array
 task into its own PBS job would occupy a full node for every single-core
 task. Array jobs are therefore "packed": a single PBS job requests enough
@@ -13,12 +13,13 @@ free takes the next task nobody has taken yet (a work queue, see
 `posydon.CLI.schedulers.task_queue`), so no rank sits idle while tasks are
 left.
 
-The ranks are spread evenly over the cores of a node (`--depth`), e.g. 56
-single-core tasks get 2 cores each, using both sockets of a node.
+The ranks are spread evenly over the cores of a node (`--depth`), e.g. 32
+single-core tasks on a 128-core node get 4 cores each, using all sockets of
+a node.
 
 Nothing here assumes a particular system: the size of a node, the MPI
 launcher and site specific resources are options. `site=<name>` sets them for
-a known system at once (see `SITES`, e.g. "crux" for ALCF Crux).
+a known system at once (see `SITES`).
 """
 
 __authors__ = [
@@ -42,7 +43,7 @@ from posydon.CLI.schedulers.utils import (
 # script (see `mpiexec_search`), {ntasks} the number of ranks, {ppn} the ranks
 # per node, {depth} the cores per rank and {nodes} the number of nodes.
 LAUNCHERS = {
-    # Cray PALS mpiexec (e.g. ALCF Crux, Polaris)
+    # Cray PALS mpiexec (HPE Cray systems)
     'pals': ("{mpiexec} -n {ntasks} --ppn {ppn} --depth {depth} "
              "--cpu-bind depth"),
     # MPICH / Intel MPI (Hydra process manager)
@@ -83,7 +84,7 @@ SITES = {
 MPIEXEC_VARIABLE = 'POSYDON_MPIEXEC'
 
 # Shell expression giving the numeric part of the PBS job ID
-# (e.g. "12345.crux-pbs-01" -> "12345")
+# (e.g. "12345.pbs-server" -> "12345")
 PBS_JOB_NUMBER = '${PBS_JOBID%%.*}'
 
 # Environment variable holding the end of the job (seconds since the epoch)
@@ -126,7 +127,7 @@ def mail_type_to_pbs(mail_type):
 
 
 class PBSScheduler(Scheduler):
-    """Job scripts for PBS Pro (`qsub`), e.g. on ALCF Crux.
+    """Job scripts for PBS Pro (`qsub`).
 
     Array jobs are packed onto nodes and started with the MPI launcher and
     POSYDON's task runner (see the module documentation).
@@ -134,18 +135,19 @@ class PBSScheduler(Scheduler):
     Options
     -------
     site : str
-        Name of a known system (see `SITES`, e.g. "crux") whose settings
+        Name of a known system (see `SITES`) whose settings
         (node size, launcher, resources) are used for the options not given.
     select : str
-        Additional resources of each chunk in "-l select=N:...", e.g.
-        "system=crux".
+        Additional resources of each chunk in "-l select=N:...", where a
+        site requires them (e.g. "system=<name>").
     chunk_resources : bool
         Request the cores ("ncpus"), MPI ranks ("mpiprocs") and, if known,
         memory ("mem") of each chunk in "-l select", as needed on systems
-        that share nodes between jobs (default: True; False for sites that
-        allocate whole nodes, e.g. "crux").
+        that share nodes between jobs (default: True; not needed at sites
+        that allocate whole nodes).
     filesystems : str
-        Value of "-l filesystems=" (required at ALCF, e.g. "home:eagle").
+        Value of "-l filesystems=", for sites that require jobs to name the
+        file systems they use.
     place : str
         Value of "-l place=" (default: "scatter").
     tasks_per_node : int
@@ -174,8 +176,8 @@ class PBSScheduler(Scheduler):
         Export the environment of qsub to the job ("-V"), as SLURM does by
         default (default: True).
     rerunnable : bool
-        Write "-r y" (True) or "-r n" (False); not set by default (True
-        with site="crux"). A rerunnable job is requeued and restarted from
+        Write "-r y" (True) or "-r n" (False); not set by default (a site
+        preset may set it). A rerunnable job is requeued and restarted from
         the beginning after e.g. being preempted; otherwise it may be
         deleted.
     task_stats : str
@@ -330,7 +332,7 @@ class PBSScheduler(Scheduler):
         """Shell lines of the PBS script."""
         # PBS starts jobs in the home directory
         lines = ['cd "${PBS_O_WORKDIR:-.}"']
-        # PBS sets OMP_NUM_THREADS to all CPUs of a node (256 on ALCF Crux),
+        # PBS may set OMP_NUM_THREADS to all CPUs of a node,
         # also with -V: set it to the cores of a task, unless the job's own
         # lines do (e.g. MESA grids)
         if not any(OMP_EXPORT.match(line)

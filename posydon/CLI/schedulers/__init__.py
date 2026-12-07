@@ -101,8 +101,8 @@ def scheduler_options_from_mapping(name, mapping):
 def parse_option_strings(option_strings):
     """Parse ["key=value", ...] (e.g. from the command line) into a dict.
 
-    The value is everything after the first "=", so "select=system=crux"
-    gives {'select': 'system=crux'}.
+    The value is everything after the first "=", so "select=system=abc"
+    gives {'select': 'system=abc'}.
     """
     options = {}
     for text in option_strings or []:
