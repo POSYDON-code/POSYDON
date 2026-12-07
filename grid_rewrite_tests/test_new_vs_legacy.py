@@ -511,6 +511,12 @@ def test_scripts_match_main(case, tmp_path, monkeypatch,
                 old_run)
             assert "--mesa-star1-inlist-project " + steps + " " in new_text
             new_text = new_text.replace(steps, "None")
+        if name == "grid_command.sh":
+            # grid_command.sh now runs in its own folder however it is
+            # started, so compress-mesa . stays in the run directory
+            cd = '#!/bin/bash\n\ncd "$(dirname "$0")" || exit 1\n\n'
+            assert new_text.startswith(cd)
+            new_text = "#!/bin/bash\n\n" + new_text[len(cd):]
         assert new_text == old[name].read_text(), name
         assert new[name].stat().st_mode & 0o777 == \
             old[name].stat().st_mode & 0o777, name

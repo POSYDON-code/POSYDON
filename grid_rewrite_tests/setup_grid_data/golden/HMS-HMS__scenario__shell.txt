@@ -363,6 +363,8 @@ make -f makefile_star
 ## grid_command.sh
 #!/bin/bash
 
+cd "$(dirname "$0")" || exit 1
+
 export OMP_NUM_THREADS=4
 
 export MESASDK_ROOT=/opt/mesasdk-stub
