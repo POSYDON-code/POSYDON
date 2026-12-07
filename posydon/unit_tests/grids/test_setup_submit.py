@@ -147,7 +147,8 @@ class TestScripts:
     def test_shell_job_array(self):
         config = make_config("shell", newgroup="posydon")
         assert totest.shell_script(config, "CMD", 3, "/sdk", "/mesa") == (
-            "#!/bin/bash\n\nexport OMP_NUM_THREADS=4\n\n"
+            '#!/bin/bash\n\ncd "$(dirname "$0")" || exit 1\n\n'
+            "export OMP_NUM_THREADS=4\n\n"
             "export MESASDK_ROOT=/sdk\n"
             "source $MESASDK_ROOT/bin/mesasdk_init.sh\n"
             "export MESA_DIR=/mesa\n\n"

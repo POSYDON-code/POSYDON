@@ -30,6 +30,8 @@ expand variables in ``#SBATCH`` lines). Only the ``.sh`` scripts are made
 executable; the ``.slurm`` ones are for ``sbatch`` (C12). A shell script
 without a job array ends the command with a newline before
 ``compress-mesa`` (fixed S13: before, the two were glued into one line).
+``grid_command.sh`` first changes to its own folder, so that the points and
+``compress-mesa .`` stay in the run directory however it is started.
 """
 
 __authors__ = [
@@ -233,8 +235,10 @@ def _sbatch(submission, lines):
 def shell_script(config, command, n_points, mesasdk_root, mesa_dir):
     """``grid_command.sh``: the whole grid in one shell script."""
     submission = config.submission
-    text = "#!/bin/bash\n\n" + _environment(submission, mesasdk_root,
-                                             mesa_dir)
+    # run in the script's own folder, wherever it is started from: the
+    # points and compress-mesa (and chgrp/chmod) work on "."
+    text = ('#!/bin/bash\n\ncd "$(dirname "$0")" || exit 1\n\n'
+            + _environment(submission, mesasdk_root, mesa_dir))
     if submission.job_array:
         text += ("for SLURM_ARRAY_TASK_ID in "
                  + "".join("{} ".format(i) for i in range(n_points))

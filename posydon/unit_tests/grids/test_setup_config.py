@@ -65,7 +65,7 @@ class TestElements:
                     'ScenarioSection', 'SetupError', 'SubmissionSection',
                     'WHOLE_FILES',
                     'COLUMN_FILES', 'SOURCE_FILES', 'EXTRAS_KEYS',
-                    '_read_extras',
+                    '_inlist_entries', '_read_extras',
                     '__authors__', '__builtins__', '__cached__', '__doc__',
                     '__file__', '__loader__', '__name__', '__package__',
                     '__spec__', '_bool', '_choice', '_int', '_list', '_path',
