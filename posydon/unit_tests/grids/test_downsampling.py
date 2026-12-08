@@ -196,6 +196,34 @@ class TestTrackDownsampler:
         with raises(ValueError, match="`max_err` must be a non-negative "\
                                       +"finite number."):
             TrackDownsampler.find_downsample(max_err=np.inf)
+        # examples: weights
+        n_cols = TrackDownsampler.X.shape[1]
+        TrackDownsampler.find_downsample(max_err=0.12)
+        keep_no_weights = TrackDownsampler.keep.copy()
+        TrackDownsampler.find_downsample(max_err=0.12,\
+                                         weights=np.ones(n_cols))
+        assert np.array_equal(TrackDownsampler.keep, keep_no_weights)
+        # zero weights: all errors vanish, keep only edges
+        TrackDownsampler.find_downsample(max_err=0.12,\
+                                         weights=np.zeros(n_cols))
+        assert np.sum(TrackDownsampler.keep) == 2
+        # large weights: keep at least as many as without weights
+        TrackDownsampler.find_downsample(max_err=0.12,\
+                                         weights=np.full(n_cols, 100.0))
+        assert np.all(TrackDownsampler.keep[keep_no_weights])
+        # the rescaled data are not modified by the weights
+        assert np.all((TrackDownsampler.X >= 0.0)\
+                      & (TrackDownsampler.X <= 1.0))
+        # bad weights
+        with raises(ValueError, match="`weights` must have one value per "\
+                                      +"dependent column."):
+            TrackDownsampler.find_downsample(max_err=0.12,\
+                                             weights=np.ones(n_cols+1))
+        for w in [-1.0, np.inf]:
+            with raises(ValueError, match="`weights` must be non-negative "\
+                                          +"and finite."):
+                TrackDownsampler.find_downsample(max_err=0.12,\
+                                                 weights=np.full(n_cols, w))
 
     def test_downsample(self, independent_sample, dependent_sample, TrackDownsampler):
         assert isroutine(TrackDownsampler.downsample)
@@ -203,3 +231,6 @@ class TestTrackDownsampler:
         t, X = TrackDownsampler.downsample()
         assert np.allclose(t, independent_sample)
         assert np.allclose(X, dependent_sample)
+        t, X = TrackDownsampler.downsample(max_err=0.12, weights=np.zeros(\
+                   TrackDownsampler.X.shape[1]))
+        assert len(t) == 2

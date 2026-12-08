@@ -61,6 +61,8 @@ class TestElements:
                     'DEFAULT_SINGLE_HISTORY_COLS',\
                     'DEFAULT_STAR_HISTORY_COLS', 'EEP_FILE_EXTENSIONS',\
                     'EXTRA_COLS_DS_EXCLUDE',\
+                    'HISTORY_DS_LOG_MDOT_COLUMNS',\
+                    'HISTORY_DS_LOG_MDOT_FLOOR',\
                     'EXTRA_STAR_COLS_AT_HE_DEPLETION', 'GRIDPROPERTIES',\
                     'GridError', 'GridReader', 'H5_REC_STR_DTYPE',\
                     'H5_UNICODE_DTYPE', 'HDF5_MEMBER_SIZE', 'IgnoreReason',\
@@ -335,6 +337,15 @@ class TestValues:
         for v in ["mass", "star_mass"]:
             assert v in totest.DEFAULT_PROFILE_DS_EXCLUDE
 
+    def test_value_HISTORY_DS_LOG_MDOT_COLUMNS(self):
+        for v in ["lg_mtransfer_rate", "lg_system_mdot_1",\
+                  "lg_system_mdot_2", "lg_wind_mdot_1", "lg_wind_mdot_2",\
+                  "lg_mstar_dot_1", "lg_mstar_dot_2"]:
+            assert v in totest.HISTORY_DS_LOG_MDOT_COLUMNS
+
+    def test_value_HISTORY_DS_LOG_MDOT_FLOOR(self):
+        assert totest.HISTORY_DS_LOG_MDOT_FLOOR == -12.0
+
     def test_value_EXTRA_COLS_DS_EXCLUDE(self):
         for v in ["acc_radius", "age", "avg_charge_He", "c12_c12",\
                   "c_core_radius", "center_c12", "center_gamma", "center_n14",\
@@ -371,6 +382,7 @@ class TestValues:
             assert v in totest.GRIDPROPERTIES
             assert isinstance(totest.GRIDPROPERTIES[v], (str, type(None)))
         for v in ["max_number_of_runs", "history_DS_error",\
+                  "history_DS_mtransfer_tol_dex",\
                   "profile_DS_error", "profile_DS_interval"]:
             assert v in totest.GRIDPROPERTIES
             assert isinstance(totest.GRIDPROPERTIES[v], (int, float,\
@@ -407,8 +419,9 @@ class TestValues:
         for v in ["binary", "eep", "start_at_RLO",\
                   "stop_before_carbon_depletion", "initial_RLO_fix",\
                   "He_core_fix", "accept_missing_profile", "history_DS_error",\
-                  "history_DS_exclude", "profile_DS_error",\
-                  "profile_DS_exclude", "profile_DS_interval"]:
+                  "history_DS_exclude", "history_DS_mtransfer_tol_dex",\
+                  "profile_DS_error", "profile_DS_exclude",\
+                  "profile_DS_interval"]:
             assert v in totest.PROPERTIES_TO_BE_CONSISTENT
 
     def test_value_ALL_PROPERTIES(self):
@@ -639,6 +652,104 @@ class TestFunctions:
         assert np.array_equal(bh, binary_history)
         assert np.array_equal(h1, star_history)
         assert np.array_equal(h2, star_history)
+        # log mass-transfer rate with MESA's -99 for no mass transfer: the
+        # mass-transfer phase must be resolved to the requested accuracy
+        # relative to the floor, not relative to -99
+        age = np.linspace(0.0, 1.0, 201)
+        lg_mt = np.full_like(age, -99.0)
+        in_MT = (age > 0.4) & (age < 0.6)
+        lg_mt[in_MT] = -4.0 - 4.0 * ((age[in_MT] - 0.5) / 0.1)**2
+        mt_history = np.zeros(len(age), dtype=[('age', '<f8'),\
+                                               ('lg_mtransfer_rate', '<f8')])
+        mt_history['age'] = age
+        mt_history['lg_mtransfer_rate'] = lg_mt
+        ConfigFile.entries["history_DS_error"] = 0.01
+        ConfigFile.entries["history_DS_exclude"] = ['age']
+        bh, h1, h2 = totest.downsample_history(mt_history, None, None,\
+                                               ConfigFile)
+        assert (h1 is None) and (h2 is None)
+        # stored values are not clipped
+        assert np.min(bh['lg_mtransfer_rate']) == -99.0
+        assert set(bh['lg_mtransfer_rate']).issubset(set(lg_mt))
+        # interpolation error in the mass-transfer phase is below
+        # 1% of the range [floor, max] = 0.08 dex
+        lg_mt_interp = np.interp(age, bh['age'], bh['lg_mtransfer_rate'])
+        assert np.max(np.abs(lg_mt_interp - lg_mt)[in_MT]) <= 0.08 + 1e-10
+        # the start and end of the mass-transfer phase are always kept
+        i_start, i_end = np.flatnonzero(in_MT)[[0, -1]]
+        for i in [i_start-1, i_start, i_end, i_end+1]:
+            assert age[i] in bh['age']
+        # also with a tolerance that alone would keep only the end points
+        ConfigFile.entries["history_DS_error"] = 0.99
+        bh, _, _ = totest.downsample_history(mt_history, None, None,\
+                                             ConfigFile)
+        for i in [i_start-1, i_start, i_end, i_end+1]:
+            assert age[i] in bh['age']
+        # ... for several mass-transfer phases, including one at the start
+        mt_history['lg_mtransfer_rate'][:3] = -5.0
+        mt_history['lg_mtransfer_rate'][150:160] = -6.0
+        bh, _, _ = totest.downsample_history(mt_history, None, None,\
+                                             ConfigFile)
+        for i in [0, 2, 3, 149, 150, 159, 160]:
+            assert age[i] in bh['age']
+        # absolute tolerance in dex for lg_mtransfer_rate: a 6-dex peak on
+        # top of a floor-dominated range (as in issue #975)
+        peak_history = np.zeros(5, dtype=[('age', '<f8'),\
+                                          ('lg_mtransfer_rate', '<f8')])
+        peak_history['age'] = np.arange(5.0)
+        peak_history['lg_mtransfer_rate'] = [-99.0, -10.0, -4.0, -10.0,\
+                                             -10.0]
+        ConfigFile.entries["history_DS_error"] = 0.1
+        # without the floor the peak would be lost; with it it is kept
+        bh, _, _ = totest.downsample_history(peak_history, None, None,\
+                                             ConfigFile)
+        assert np.array_equal(bh, peak_history)
+        # a smooth mass-transfer phase: the error in dex is controlled
+        smooth_age = np.linspace(0.0, 1.0, 401)
+        smooth_mt = np.full_like(smooth_age, -99.0)
+        smooth_in_MT = (smooth_age > 0.2) & (smooth_age < 0.8)
+        x = (smooth_age[smooth_in_MT] - 0.5) / 0.3
+        smooth_mt[smooth_in_MT] = -3.0 - 6.0 * x**2 + 1.0 * np.sin(12 * x)
+        smooth_history = np.zeros(len(smooth_age),\
+                                  dtype=[('age', '<f8'),\
+                                         ('lg_mtransfer_rate', '<f8')])
+        smooth_history['age'] = smooth_age
+        smooth_history['lg_mtransfer_rate'] = smooth_mt
+        def max_dex_error(downsampled):
+            interp = np.interp(smooth_age, downsampled['age'],\
+                               downsampled['lg_mtransfer_rate'])
+            return np.max(np.abs(interp - smooth_mt)[smooth_in_MT])
+        bh_no_tol, _, _ = totest.downsample_history(smooth_history, None,\
+                                                    None, ConfigFile)
+        assert max_dex_error(bh_no_tol) > 0.25
+        for tol in [0.25, 0.05]:
+            ConfigFile.entries["history_DS_mtransfer_tol_dex"] = tol
+            bh_tol, _, _ = totest.downsample_history(smooth_history, None,\
+                                                     None, ConfigFile)
+            assert max_dex_error(bh_tol) <= tol + 1e-10
+            assert len(bh_tol) > len(bh_no_tol)
+            # stored values are not modified
+            assert set(bh_tol['lg_mtransfer_rate']).issubset(set(smooth_mt))
+        # a tolerance looser than the one from history_DS_error changes nothing
+        ConfigFile.entries["history_DS_mtransfer_tol_dex"] = 100.0
+        bh_loose, _, _ = totest.downsample_history(smooth_history, None,\
+                                                   None, ConfigFile)
+        assert np.array_equal(bh_loose, bh_no_tol)
+        # no lg_mtransfer_rate column: the tolerance has no effect
+        ConfigFile.entries["history_DS_mtransfer_tol_dex"] = 0.05
+        ConfigFile.entries["history_DS_exclude"] = ['star_age']
+        ConfigFile.entries["binary"] = False
+        _, h1, _ = totest.downsample_history(None, star_history, None,\
+                                             ConfigFile)
+        assert np.array_equal(h1, star_history)
+        # bad tolerance
+        for tol in [0.0, -1.0, np.inf, np.nan]:
+            ConfigFile.entries["history_DS_mtransfer_tol_dex"] = tol
+            with raises(ValueError, match="`history_DS_mtransfer_tol_dex` "\
+                                          +"must be a positive finite "\
+                                          +"number."):
+                totest.downsample_history(None, star_history, None,\
+                                          ConfigFile)
 
     def test_downsample_profile(self, ConfigFile, profile):
         # missing argument
@@ -1861,6 +1972,17 @@ class TestPSyGrid:
         # examples
         PSyGrid.load(grid_path)
         assert PSyGrid.n_runs == 3
+        assert PSyGrid.config["history_DS_mtransfer_tol_dex"] is None
+        # examples: grid created before history_DS_mtransfer_tol_dex existed
+        PSyGrid.close()
+        with h5py.File(grid_path, "a") as hdf5_file:
+            config = totest.ast.literal_eval(totest.ast.literal_eval(\
+                         hdf5_file.attrs["config"]))
+            del config["history_DS_mtransfer_tol_dex"]
+            hdf5_file.attrs["config"] = totest.json.dumps(str(config))
+        PSyGrid.load(grid_path)
+        assert PSyGrid.config["history_DS_mtransfer_tol_dex"] is None
+        assert len(PSyGrid.config.keys()) == len(totest.ALL_PROPERTIES)
         # examples: no runs
         PSyGrid.load(grid_path_no_runs)
         assert PSyGrid.n_runs == 0

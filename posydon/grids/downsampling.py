@@ -171,7 +171,7 @@ class TrackDownsampler:
             t, X = t, (X * (self.maxima - self.minima)) + self.minima
         return t, X
 
-    def find_downsample(self, max_err=None, max_interval=None):
+    def find_downsample(self, max_err=None, max_interval=None, weights=None):
         """Find the rows of the data that constitute the "down-sample".
 
         Parameters
@@ -180,6 +180,11 @@ class TrackDownsampler:
             Maximum relative error to be allowed.
         max_interval : float or None (default: None)
             Maximum step in the independent variable.
+        weights : array like or None (default: None)
+            Non-negative weight per dependent column, multiplying the rescaled
+            data when computing the error. A weight w makes the error in that
+            column count w times more, i.e., its tolerance becomes max_err/w
+            of its range.
 
         Note: if `max_interval` is negative, it's value is the relative ratio
               between maximum allowed dm and initial-final change.
@@ -187,6 +192,15 @@ class TrackDownsampler:
         """
         t, X = self.t, self.X
         N = len(t)
+
+        if weights is not None:
+            weights = np.asarray(weights, dtype=float)
+            if weights.shape != (X.shape[1],):
+                raise ValueError("`weights` must have one value per "
+                                 "dependent column.")
+            if np.any(weights < 0.0) or not np.all(np.isfinite(weights)):
+                raise ValueError("`weights` must be non-negative and finite.")
+            X = X * weights
 
         if max_err is None or N < 3:
             self.keep = np.ones_like(t, dtype=bool)
@@ -245,7 +259,8 @@ class TrackDownsampler:
 
         self.keep = keep
 
-    def downsample(self, max_err=None, scale_back=True, max_interval=None):
+    def downsample(self, max_err=None, scale_back=True, max_interval=None,
+                   weights=None):
         """Perform the downsampling and return the result.
 
         Parameters
@@ -257,6 +272,8 @@ class TrackDownsampler:
             to [0,1].
         max_interval : float or None (default: None)
             Maximum step in the independent variable.
+        weights : array like or None (default: None)
+            Non-negative weight per dependent column (see `find_downsample`).
 
         Returns
         -------
@@ -266,5 +283,6 @@ class TrackDownsampler:
             Dependent data.
 
         """
-        self.find_downsample(max_err=max_err, max_interval=max_interval)
+        self.find_downsample(max_err=max_err, max_interval=max_interval,
+                             weights=weights)
         return self.extract_downsample(scale_back=scale_back)

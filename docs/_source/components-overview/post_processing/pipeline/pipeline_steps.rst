@@ -49,7 +49,7 @@ The currently supported compression types are:
     Type      Description
     ========  ===========
     ORIGINAL  Keeps all columns and history entries given by MESA
-    LITE      Discards some columns and reduces the history and final profiles to an maximum error of 0.1, and limits profiles to contain a maximum of 200 data points
+    LITE      Discards some columns and reduces the history and final profiles to an maximum error of 0.1 (in coordinates rescaled to [0, 1]; the mass-transfer rate is additionally kept within 0.25 dex during mass transfer), and limits profiles to contain a maximum of 200 data points
     \*_RLO    The :samp:`_RLO` can be put on any of the previous types to crop the history before the onset of Roche-lobe overflow for grids containing a compact object
     ========  ===========
 

@@ -41,6 +41,9 @@ e) The history/profile data can be downsampled to significantly reduce the size
 
    history_DS_error = 0.01.
 
+   An additional tolerance in dex for `lg_mtransfer_rate` can be set via
+   `history_DS_mtransfer_tol_dex`.
+
    Columns to be ignored during the downsampling process are set using the
    `history_DS_exclude` parameter. The corresponding parameters for profile
     downsampling are `profile_DS_error` and `profile_DS_exclude`.
@@ -327,6 +330,15 @@ DEFAULT_PROFILE_DS_EXCLUDE = [
     "star_mass",        # this is the independent variable in single grids
 ]
 
+# log mass-rate columns clipped at the floor when choosing the downsampled rows
+HISTORY_DS_LOG_MDOT_COLUMNS = [
+    "lg_mtransfer_rate",
+    "lg_system_mdot_1", "lg_system_mdot_2",
+    "lg_wind_mdot_1", "lg_wind_mdot_2",
+    "lg_mstar_dot_1", "lg_mstar_dot_2",
+]
+HISTORY_DS_LOG_MDOT_FLOOR = -12.0
+
 # to gain extra compression exclude the follwoing columns
 # we support two versions:
 # - SMALL: DS_err = 0.01 and exclude COLS+['surface_he4', 'surface_h1']
@@ -363,6 +375,7 @@ GRIDPROPERTIES = {
     # history downsampling parameters
     "history_DS_error": None,
     "history_DS_exclude": DEFAULT_HISTORY_DS_EXCLUDE,
+    "history_DS_mtransfer_tol_dex": None,
     # profile downsampling parameters
     "profile_DS_error": None,
     "profile_DS_interval": None,
@@ -1541,6 +1554,7 @@ class PSyGrid:
         self._say("\tGetting configuration metadata...")
         configuration_string = hdf5.attrs["config"]
         config = ast.literal_eval(ast.literal_eval(configuration_string))
+        config.setdefault("history_DS_mtransfer_tol_dex", None)
         self.config = ConfigFile()
         self.config.update(config)
 
@@ -2396,6 +2410,7 @@ def downsample_history(bh, h1, h2, params):
     # select the data based on which the downsampling will be computed
     number_of_rows = None
     dependent = []
+    i_mtransfer = None
     for history_table in [bh, h1, h2]:
         if history_table is not None:
             if number_of_rows is None:
@@ -2406,7 +2421,14 @@ def downsample_history(bh, h1, h2, params):
 
             for column_name in history_table.dtype.names:
                 if column_name not in exclude:
-                    dependent.append(history_table[column_name])
+                    column = history_table[column_name]
+                    if column_name in HISTORY_DS_LOG_MDOT_COLUMNS:
+                        column = np.maximum(column,
+                                            HISTORY_DS_LOG_MDOT_FLOOR)
+                    if (history_table is bh
+                            and column_name == "lg_mtransfer_rate"):
+                        i_mtransfer = len(dependent)
+                    dependent.append(column)
     dependent = np.array(dependent).T
 
     if params["binary"]:
@@ -2416,15 +2438,37 @@ def downsample_history(bh, h1, h2, params):
 
     # find which rows to keep for having optimum downsampling
     TD = TrackDownsampler(independent, dependent)
-    TD.find_downsample(max_err)
+
+    # optional tolerance in dex for the mass-transfer rate
+    key_tol_dex = "history_DS_mtransfer_tol_dex"
+    tol_dex = params[key_tol_dex] if key_tol_dex in params else None
+    weights = None
+    if tol_dex is not None:
+        if tol_dex <= 0.0 or not np.isfinite(tol_dex):
+            raise ValueError("`history_DS_mtransfer_tol_dex` must be a "
+                             "positive finite number.")
+        if i_mtransfer is not None:
+            span = TD.maxima[i_mtransfer] - TD.minima[i_mtransfer]
+            weights = np.ones(len(TD.minima))
+            weights[i_mtransfer] = max(1.0, max_err * span / tol_dex)
+
+    TD.find_downsample(max_err, weights=weights)
+    keep = TD.keep
+
+    # always keep the start and end of each mass-transfer phase
+    if bh is not None and "lg_mtransfer_rate" in bh.dtype.names:
+        in_MT = bh["lg_mtransfer_rate"] > HISTORY_DS_LOG_MDOT_FLOOR
+        crossings = np.flatnonzero(in_MT[1:] != in_MT[:-1])
+        keep[crossings] = True
+        keep[crossings + 1] = True
 
     # ... and return only these rows
     def correct_shape(array):
         return array[0] if len(array.shape) == 2 else array
 
-    return (correct_shape(bh[TD.keep]) if bh is not None else None,
-            correct_shape(h1[TD.keep]) if h1 is not None else None,
-            correct_shape(h2[TD.keep]) if h2 is not None else None)
+    return (correct_shape(bh[keep]) if bh is not None else None,
+            correct_shape(h1[keep]) if h1 is not None else None,
+            correct_shape(h2[keep]) if h2 is not None else None)
 
 
 def downsample_profile(profile, params):
@@ -2483,7 +2527,9 @@ PROPERTIES_TO_BE_CONSISTENT = ["binary", "eep", "start_at_RLO",
                                "stop_before_carbon_depletion",
                                "initial_RLO_fix", "He_core_fix",
                                "accept_missing_profile", "history_DS_error",
-                               "history_DS_exclude", "profile_DS_error",
+                               "history_DS_exclude",
+                               "history_DS_mtransfer_tol_dex",
+                               "profile_DS_error",
                                "profile_DS_exclude", "profile_DS_interval"]
 
 ALL_PROPERTIES = (list(PROPERTIES_ALLOWED.keys()) + PROPERTIES_TO_BE_CONSISTENT

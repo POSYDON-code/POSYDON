@@ -72,6 +72,7 @@ The :samp:`PSyGrid` object has the following grid configuration properties:
     'compression'                   "gzip9"       the compression (of the hdf5 file)
     'history_DS_error'              None          the maximum error allowed when downsampling the history
     'history_DS_exclude'            default list  the history columns to exclude from downsampling (default list = ["model_number", "age", "star_age"])
+    'history_DS_mtransfer_tol_dex'  None          the maximum error (in dex) of lg_mtransfer_rate allowed when downsampling the history during mass transfer, in addition to history_DS_error
     'profile_DS_error'              None          the maximum error allowed when downsampling the final profile
     'profile_DS_interval'           None          the maximum change in an downsampled interval relative to the change from initial to final
     'profile_DS_exclude'            default list  the profile columns to exclude from downsampling (default list = ["mass", "star_mass"])
