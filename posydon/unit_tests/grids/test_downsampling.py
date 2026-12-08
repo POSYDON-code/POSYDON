@@ -225,6 +225,33 @@ class TestTrackDownsampler:
                 TrackDownsampler.find_downsample(max_err=0.12,\
                                                  weights=np.full(n_cols, w))
 
+    def test_find_downsample_force_keep(self):
+        # a forced row splits a segment that was within tolerance: the rows
+        # around it must be re-checked, otherwise the error bound is violated
+        t = np.arange(6.0)
+        y = np.array([0.0, 0.15, 0.3, 0.45, 1.0, 1.0])
+        TD = totest.TrackDownsampler(t, y)
+        TD.find_downsample(max_err=0.2)
+        assert np.array_equal(np.flatnonzero(TD.keep), [0, 5])
+        force_keep = np.zeros(6, dtype=bool)
+        force_keep[3] = True
+        TD.find_downsample(max_err=0.2, force_keep=force_keep)
+        assert np.array_equal(np.flatnonzero(TD.keep), [0, 3, 4, 5])
+        for (i, j) in [(0, 3), (3, 4), (4, 5)]:
+            interp = np.interp(t[i:j+1], t[[i, j]], TD.X[[i, j], 0])
+            assert np.max(np.abs(interp - TD.X[i:j+1, 0])) <= 0.2
+        # forced rows are kept even without downsampling tolerance hits
+        force_keep[1] = True
+        TD.find_downsample(max_err=0.99, force_keep=force_keep)
+        assert TD.keep[1] and TD.keep[3]
+        t_ds, _ = TD.downsample(max_err=0.99, force_keep=force_keep)
+        assert set([1.0, 3.0]).issubset(set(t_ds))
+        # bad input
+        for bad in [np.zeros(5, dtype=bool), np.zeros(6)]:
+            with raises(ValueError, match="`force_keep` must be a boolean "\
+                                          +"array with one value per row."):
+                TD.find_downsample(max_err=0.2, force_keep=bad)
+
     def test_downsample(self, independent_sample, dependent_sample, TrackDownsampler):
         assert isroutine(TrackDownsampler.downsample)
         # examples

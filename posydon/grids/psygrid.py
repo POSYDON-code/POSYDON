@@ -2452,15 +2452,17 @@ def downsample_history(bh, h1, h2, params):
             weights = np.ones(len(TD.minima))
             weights[i_mtransfer] = max(1.0, max_err * span / tol_dex)
 
-    TD.find_downsample(max_err, weights=weights)
-    keep = TD.keep
-
     # always keep the start and end of each mass-transfer phase
+    force_keep = None
     if bh is not None and "lg_mtransfer_rate" in bh.dtype.names:
         in_MT = bh["lg_mtransfer_rate"] > HISTORY_DS_LOG_MDOT_FLOOR
         crossings = np.flatnonzero(in_MT[1:] != in_MT[:-1])
-        keep[crossings] = True
-        keep[crossings + 1] = True
+        force_keep = np.zeros(len(in_MT), dtype=bool)
+        force_keep[crossings] = True
+        force_keep[crossings + 1] = True
+
+    TD.find_downsample(max_err, weights=weights, force_keep=force_keep)
+    keep = TD.keep
 
     # ... and return only these rows
     def correct_shape(array):

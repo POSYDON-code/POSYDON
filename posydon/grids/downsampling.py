@@ -171,7 +171,8 @@ class TrackDownsampler:
             t, X = t, (X * (self.maxima - self.minima)) + self.minima
         return t, X
 
-    def find_downsample(self, max_err=None, max_interval=None, weights=None):
+    def find_downsample(self, max_err=None, max_interval=None, weights=None,
+                        force_keep=None):
         """Find the rows of the data that constitute the "down-sample".
 
         Parameters
@@ -185,6 +186,9 @@ class TrackDownsampler:
             data when computing the error. A weight w makes the error in that
             column count w times more, i.e., its tolerance becomes max_err/w
             of its range.
+        force_keep : array like or None (default: None)
+            Boolean mask of rows that must be kept. The downsampling is done
+            between consecutive kept rows, so the error bound holds everywhere.
 
         Note: if `max_interval` is negative, it's value is the relative ratio
               between maximum allowed dm and initial-final change.
@@ -192,6 +196,12 @@ class TrackDownsampler:
         """
         t, X = self.t, self.X
         N = len(t)
+
+        if force_keep is not None:
+            force_keep = np.asarray(force_keep)
+            if force_keep.shape != (N,) or force_keep.dtype != bool:
+                raise ValueError("`force_keep` must be a boolean array with "
+                                 "one value per row.")
 
         if weights is not None:
             weights = np.asarray(weights, dtype=float)
@@ -254,13 +264,17 @@ class TrackDownsampler:
 
         # keep the first and last point
         keep[0], keep[N-1] = True, True
+        if force_keep is not None:
+            keep |= force_keep
         # ...and the intermediate ones that can't be accurately interpolated
-        DS(0, N-1, tolerance=max_err, max_interval=max_interval)
+        anchors = np.flatnonzero(keep)
+        for i, j in zip(anchors[:-1], anchors[1:]):
+            DS(i, j, tolerance=max_err, max_interval=max_interval)
 
         self.keep = keep
 
     def downsample(self, max_err=None, scale_back=True, max_interval=None,
-                   weights=None):
+                   weights=None, force_keep=None):
         """Perform the downsampling and return the result.
 
         Parameters
@@ -274,6 +288,8 @@ class TrackDownsampler:
             Maximum step in the independent variable.
         weights : array like or None (default: None)
             Non-negative weight per dependent column (see `find_downsample`).
+        force_keep : array like or None (default: None)
+            Boolean mask of rows that must be kept (see `find_downsample`).
 
         Returns
         -------
@@ -284,5 +300,5 @@ class TrackDownsampler:
 
         """
         self.find_downsample(max_err=max_err, max_interval=max_interval,
-                             weights=weights)
+                             weights=weights, force_keep=force_keep)
         return self.extract_downsample(scale_back=scale_back)
