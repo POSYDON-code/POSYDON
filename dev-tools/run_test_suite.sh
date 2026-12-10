@@ -123,9 +123,8 @@ FAILED=0
 ACTUAL_SHA=$(cd "$CLONE_DIR" && git rev-parse HEAD 2>/dev/null || echo "unknown")
 echo "  Resolved SHA: $ACTUAL_SHA"
 
-# override environment's PATH_TO_POSYDON variable to point to the
-# current branch's clone for these tests
-#PATH_TO_POSYDON=$CLONE_DIR
+# point PATH_TO_POSYDON at the clone under test
+export PATH_TO_POSYDON="$CLONE_DIR"
 
 # copy this branch's default .ini file to perform tests
 DEFAULT_INI="${CLONE_DIR}/posydon/popsyn/population_params_default.ini"
