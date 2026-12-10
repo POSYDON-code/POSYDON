@@ -4,15 +4,22 @@ __authors__ = [
     "Max Briel <max.briel@gmail.com>",
 ]
 
+import ast
 import os
 
 from posydon.CLI.io import (
     create_bash_submit_script,
     create_job_scripts,
     create_python_scripts,
-    scheduler_from_args,
     submit_script_name,
     write_run_settings,
+)
+from posydon.CLI.schedulers import (
+    SCHEDULERS,
+    get_scheduler,
+    normalize_scheduler_name,
+    scheduler_names,
+    scheduler_options_from_mapping,
 )
 from posydon.grids.SN_MODELS import get_SN_MODEL_NAME
 from posydon.popsyn.io import (
@@ -23,7 +30,7 @@ from posydon.popsyn.io import (
     write_resolved_inifile,
 )
 from posydon.utils.common_functions import convert_metallicity_to_string
-from posydon.utils.ini_defaults import default_section_names
+from posydon.utils.ini_defaults import default_section_names, section_defaults
 from posydon.utils.posydonwarning import Pwarn
 
 
@@ -122,26 +129,29 @@ def validate_ini_file(ini_file):
 
     Parameters
     ----------
-    ini_file : str
-        the path to the ini file
+    ini_file : str or list of str
+        the path to the ini file, or the paths to several ini files, which
+        are stacked in the given order (later files overwrite earlier ones)
 
     Returns
     -------
     ConfigParser
-        the ini file stacked on the default ini file, see
+        the ini file(s) stacked on the default ini file, see
         `posydon.popsyn.io.parse_inifile`; the setup reuses it, so the ini
         file is parsed and the steps are imported only once
 
     Raises
     ------
     FileNotFoundError
-        if the ini file does not exist
+        if an ini file does not exist
     ValueError
         if the step_SN MODEL is not valid for this script, or if the flow
         and the configured steps do not match
     '''
-    if not os.path.exists(ini_file):
-        raise FileNotFoundError(f'File {ini_file} not found')
+    ini_files = [ini_file] if isinstance(ini_file, str) else list(ini_file)
+    for path in ini_files:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f'File {path} not found')
 
     parser = parse_inifile(ini_file)
     simprop_kwargs = simprop_kwargs_from_parser(parser)
@@ -154,6 +164,70 @@ def validate_ini_file(ini_file):
 
     return parser
 
+SCHEDULER_SECTION = 'scheduler'
+
+def scheduler_from_parser(parser):
+    '''Read the job scheduler and job settings from the [scheduler] section
+
+    The default ini file provides the scheduler (`scheduler`) and the job
+    settings of the run (`n_tasks`, `walltime`, ...), so a user ini file, or
+    a separate scheduler ini file stacked on it, only gives the values that
+    differ from the defaults. All other keys of the section are options of
+    the selected scheduler (e.g. `exclude` for SLURM).
+
+    Parameters
+    ----------
+    parser : ConfigParser
+        the ini file(s) stacked on the default ini file, see
+        `posydon.popsyn.io.parse_inifile`
+
+    Returns
+    -------
+    scheduler : Scheduler
+        the job scheduler backend with its options
+    jobs : dict
+        the job settings of the run, see `posydon.CLI.io.create_job_scripts`
+
+    Raises
+    ------
+    ValueError
+        if the scheduler is not available, if a key is neither a job setting
+        nor an option of the scheduler (usually a typo), or if n_tasks is not
+        a positive integer
+    '''
+    values = section_defaults(SCHEDULER_SECTION)
+    if parser.has_section(SCHEDULER_SECTION):
+        values.update({key: ast.literal_eval(value)
+                       for key, value in parser[SCHEDULER_SECTION].items()})
+
+    name = normalize_scheduler_name(values.pop('scheduler'), default=None)
+    if name is None:
+        raise ValueError(f"The scheduler in the [{SCHEDULER_SECTION}] section "
+                         "is not available; use one of "
+                         f"{list(scheduler_names())}.")
+
+    job_keys = set(section_defaults(SCHEDULER_SECTION)) - {'scheduler'}
+    jobs = {key: value for key, value in values.items() if key in job_keys}
+    other = {key: value for key, value in values.items()
+             if key not in job_keys}
+
+    options = scheduler_options_from_mapping(name, other)
+    unknown = sorted(key for key in other if key.lower() not in options)
+    if unknown:
+        raise ValueError(f"Unknown keys in the [{SCHEDULER_SECTION}] section: "
+                         f"{unknown}. They are neither job settings "
+                         f"({sorted(job_keys)}) nor options of the {name} "
+                         f"scheduler ({sorted(SCHEDULERS[name].options)}). "
+                         "Check them for typos.")
+
+    n_tasks = jobs['n_tasks']
+    if (not isinstance(n_tasks, int) or isinstance(n_tasks, bool)
+            or n_tasks < 1):
+        raise ValueError(f"n_tasks in the [{SCHEDULER_SECTION}] section must "
+                         f"be a positive integer, not {n_tasks!r}.")
+
+    return get_scheduler(name, **options), jobs
+
 ################################################
 ### Main function to setup population synthesis
 ################################################
@@ -164,17 +238,27 @@ def setup_popsyn_function(args):
     Parameters
     ----------
     args : argparse.Namespace
-        the arguments passed to the function
+        the arguments passed to the function; `args.ini_files` is the list
+        of ini files; the job scheduler and the job settings come from their
+        [scheduler] section
     '''
 
-    # validate the ini file; its parsed content is reused below
-    parser = validate_ini_file(args.ini_file)
+    # the ini files are stacked in the given order on the default ini file
+    ini_files = args.ini_files
+    if isinstance(ini_files, str):
+        ini_files = [ini_files]
 
-    # write all parameters of the run (defaults + user ini file) to one file;
-    # the jobs read this file, so later changes of the defaults or of the
-    # user ini file do not change the run
-    resolved_ini = os.path.abspath(resolved_inifile_name(args.ini_file))
-    write_resolved_inifile(args.ini_file, resolved_ini, parser=parser)
+    # validate the ini file(s); the parsed content is reused below
+    parser = validate_ini_file(ini_files)
+    # job scheduler (e.g. SLURM) writing the job scripts, and job settings
+    scheduler, jobs = scheduler_from_parser(parser)
+
+    # write all parameters of the run (defaults + user ini files) to one
+    # file, named after the first user ini file; the jobs read this file, so
+    # later changes of the defaults or of the user ini files do not change
+    # the run
+    resolved_ini = os.path.abspath(resolved_inifile_name(ini_files[0]))
+    write_resolved_inifile(ini_files, resolved_ini, parser=parser)
     print(f"Wrote the resolved ini file with all parameters: {resolved_ini}")
 
     synpop_params = binarypop_kwargs_from_parser(parser)
@@ -195,13 +279,11 @@ def setup_popsyn_function(args):
             )
 
     metallicities = synpop_params['metallicities']
-    if synpop_params['number_of_binaries'] / args.job_array < 1:
-        raise ValueError("The number of binaries is less than the job array"
-                         " length. Please increase the number of binaries or"
-                         " decrease the job array length")
-
-    # job scheduler (e.g. SLURM) writing the job scripts
-    scheduler = scheduler_from_args(args)
+    if synpop_params['number_of_binaries'] / jobs['n_tasks'] < 1:
+        raise ValueError("The number of binaries is less than the number of"
+                         " tasks (n_tasks). Please increase the number of"
+                         " binaries or decrease n_tasks in the [scheduler]"
+                         " section")
 
     # create the run_metallicity and merge_metallicity scripts
     create_python_scripts(resolved_ini)
@@ -212,10 +294,10 @@ def setup_popsyn_function(args):
         os.makedirs(f'{str_met}_logs', exist_ok=True)
 
         # create the job array and merge scripts for this metallicity
-        create_job_scripts(met, args, scheduler)
+        create_job_scripts(met, jobs, scheduler)
 
     # save the job settings for `posydon-popsyn check`
-    write_run_settings(args, scheduler)
+    write_run_settings(jobs, scheduler)
 
     # create bash submission script for all metallicities at once
     create_bash_submit_script(submit_script_name(scheduler), metallicities,

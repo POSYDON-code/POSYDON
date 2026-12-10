@@ -1096,6 +1096,14 @@ class TestSchedulerIndependentFunctions:
         args.scheduler_option = ["exclude=n1"]
         return args
 
+    @pytest.fixture
+    def jobs(self):
+        """Job settings of the [scheduler] section of `posydon-popsyn setup`."""
+        return {'n_tasks': 10, 'walltime': "10:00:00",
+                'merge_walltime': "01:00:00", 'mem_per_cpu': "8G",
+                'partition': "part", 'account': "acc", 'email': "me@x.edu",
+                'max_concurrent_jobs': None}
+
     def test_script_names(self):
         scheduler = get_scheduler('slurm')
         assert totest.array_script_name("1e+00", scheduler) == \
@@ -1117,12 +1125,12 @@ class TestSchedulerIndependentFunctions:
         # MagicMock attributes are ignored
         assert totest.scheduler_from_args(MagicMock()).given_options() == {}
 
-    def test_create_job_scripts_and_settings(self, setup_args, tmp_path,
+    def test_create_job_scripts_and_settings(self, jobs, tmp_path,
                                              monkeypatch):
         monkeypatch.chdir(tmp_path)
-        scheduler = totest.scheduler_from_args(setup_args)
+        scheduler = get_scheduler('slurm', exclude='n1')
         array_script, merge_script = totest.create_job_scripts(
-            1.0, setup_args, scheduler, path_to_posydon="/p",
+            1.0, jobs, scheduler, path_to_posydon="/p",
             path_to_posydon_data="/d")
         content = open(array_script).read()
         assert "#SBATCH --array=0-9" in content
@@ -1131,10 +1139,10 @@ class TestSchedulerIndependentFunctions:
         assert "srun python ./merge_metallicity.py 1.0" in \
             open(merge_script).read()
         # default POSYDON_DATA path
-        totest.create_job_scripts(0.1, setup_args, scheduler)
+        totest.create_job_scripts(0.1, jobs, scheduler)
         assert os.path.exists("1e-01_Zsun_slurm_array.slurm")
 
-        path = totest.write_run_settings(setup_args, scheduler,
+        path = totest.write_run_settings(jobs, scheduler,
                                          path_to_posydon="/p")
         settings = totest.read_run_settings(str(tmp_path))
         assert path == os.path.join('.', totest.RUN_SETTINGS_FILE)
@@ -1157,11 +1165,10 @@ class TestSchedulerIndependentFunctions:
         assert totest.scheduler_for_run(args, settings).settings['exclude'] \
             == 'n9'
 
-    def test_rescue_from_settings_file(self, setup_args, tmp_path,
-                                       monkeypatch):
+    def test_rescue_from_settings_file(self, jobs, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        scheduler = totest.scheduler_from_args(setup_args)
-        totest.write_run_settings(setup_args, scheduler, path_to_posydon="/p",
+        scheduler = get_scheduler('slurm', exclude='n1')
+        totest.write_run_settings(jobs, scheduler, path_to_posydon="/p",
                                   path_to_posydon_data="/d")
         args = MagicMock()
         args.run_folder = str(tmp_path)

@@ -12,12 +12,19 @@ import pytest
 # import the module which will be tested
 import posydon.CLI.popsyn.setup as totest
 from posydon.binary_evol.SN.step_SN import StepSN
+from posydon.CLI.schedulers import get_scheduler
 from posydon.popsyn.io import (
     parse_inifile,
     simprop_kwargs_from_parser,
     write_resolved_inifile,
 )
+from posydon.utils.ini_defaults import section_defaults
 from posydon.utils.posydonwarning import StepWarning
+
+
+def default_jobs():
+    """The default job settings of the [scheduler] section."""
+    return section_defaults('scheduler', exclude=('scheduler',))
 
 
 @pytest.fixture(autouse=True)
@@ -266,18 +273,19 @@ class TestFlowStepCheck:
 class TestSetupPopsynFunction:
     """Test class for setup_popsyn_function."""
 
+    @pytest.fixture(autouse=True)
+    def mock_scheduler(self):
+        """The mocked parser has no [scheduler] section; use the defaults."""
+        with patch('posydon.CLI.popsyn.setup.scheduler_from_parser',
+                   return_value=(get_scheduler('slurm'), default_jobs())) \
+                as mock:
+            yield mock
+
     @pytest.fixture
     def mock_args(self):
         """Create mock command-line arguments."""
         args = MagicMock()
-        args.ini_file = "test.ini"
-        args.job_array = 10
-        args.email = "test@example.com"
-        args.partition = "normal"
-        args.walltime = "24:00:00"
-        args.merge_walltime = "12:00:00"
-        args.mem_per_cpu = "4G"
-        args.account = "test_account"
+        args.ini_files = ["test.ini"]
         return args
 
     @patch('posydon.CLI.popsyn.setup.validate_ini_file')
@@ -286,11 +294,11 @@ class TestSetupPopsynFunction:
         """Test that ValueError is raised when number of binaries is too small."""
         mock_binarypop.return_value = {
             'metallicities': [1.0],
-            'number_of_binaries': 5,  # Less than job_array (10)
+            'number_of_binaries': 5,  # Less than n_tasks (10)
             'secondary_mass_scheme': 'q=1'
         }
 
-        with pytest.raises(ValueError, match="number of binaries is less than the job array"):
+        with pytest.raises(ValueError, match="number of binaries is less than the number of tasks"):
             totest.setup_popsyn_function(mock_args)
 
     @patch('posydon.CLI.popsyn.setup.validate_ini_file')
@@ -317,7 +325,7 @@ class TestSetupPopsynFunction:
         totest.setup_popsyn_function(mock_args)
 
         # Verify calls
-        mock_validate.assert_called_once_with(mock_args.ini_file)
+        mock_validate.assert_called_once_with(mock_args.ini_files)
         resolved_ini = os.path.abspath("test_resolved.ini")
         mock_python_scripts.assert_called_once_with(resolved_ini)
         # the parsed ini file of the validation is reused
@@ -357,12 +365,19 @@ class TestSetupPopsynFunction:
 class TestFlatMassRatioWarning:
     """Test class for flat_mass_ratio mass ratio warning logic."""
 
+    @pytest.fixture(autouse=True)
+    def mock_scheduler(self):
+        """The mocked parser has no [scheduler] section; use the defaults."""
+        with patch('posydon.CLI.popsyn.setup.scheduler_from_parser',
+                   return_value=(get_scheduler('slurm'), default_jobs())) \
+                as mock:
+            yield mock
+
     @pytest.fixture
     def mock_args(self):
         """Create mock command-line arguments."""
         args = MagicMock()
-        args.ini_file = "test.ini"
-        args.job_array = 10
+        args.ini_files = ["test.ini"]
         return args
 
     @patch('posydon.CLI.popsyn.setup.validate_ini_file')
@@ -469,14 +484,7 @@ class TestIntegration:
 
         # Create mock args
         args = MagicMock()
-        args.ini_file = str(ini_file)
-        args.job_array = 10
-        args.email = None
-        args.partition = None
-        args.walltime = "24:00:00"
-        args.merge_walltime = "12:00:00"
-        args.mem_per_cpu = "4G"
-        args.account = None
+        args.ini_files = [str(ini_file)]
 
         # Change to temp directory
         original_dir = os.getcwd()
@@ -510,8 +518,7 @@ class TestResolvedIni:
                             "[step_CE]\n"
                             "  common_envelope_efficiency = 0.5\n")
         args = MagicMock()
-        args.ini_file = str(user_ini)
-        args.job_array = 10
+        args.ini_files = [str(user_ini)]
 
         totest.setup_popsyn_function(args)
 
@@ -531,3 +538,129 @@ class TestResolvedIni:
         # the job scripts read the resolved file without the defaults
         run_script = (tmp_path / "run_metallicity.py").read_text()
         assert f"'{resolved}', use_defaults=False" in run_script
+
+
+class TestSchedulerFromParser:
+    """The job scheduler and job settings come from the [scheduler] section."""
+
+    @staticmethod
+    def read(tmp_path, text, use_defaults=True):
+        ini = tmp_path / "pop.ini"
+        ini.write_text(text)
+        return totest.scheduler_from_parser(
+            parse_inifile(str(ini), use_defaults=use_defaults))
+
+    def test_defaults(self, tmp_path):
+        scheduler, jobs = self.read(tmp_path, "[BinaryPopulation_options]\n"
+                                              "  number_of_binaries = 100\n")
+        assert scheduler.name == 'slurm'
+        assert scheduler.given_options() == {}
+        assert jobs == default_jobs()
+        assert jobs['n_tasks'] == 10
+        assert jobs['walltime'] == '23:00:00'
+        assert jobs['partition'] is None
+        assert 'scheduler' not in jobs
+
+    def test_user_values_overwrite_defaults(self, tmp_path):
+        _, jobs = self.read(tmp_path, "[scheduler]\n"
+                                      "  n_tasks = 50\n"
+                                      "  partition = 'debug-cpu'\n")
+        assert jobs['n_tasks'] == 50
+        assert jobs['partition'] == 'debug-cpu'
+        # the other values keep their defaults
+        assert jobs['mem_per_cpu'] == '9G'
+
+    def test_no_scheduler_section_uses_defaults(self, tmp_path):
+        scheduler, jobs = self.read(tmp_path, "[BinaryPopulation_options]\n",
+                                    use_defaults=False)
+        assert scheduler.name == 'slurm'
+        assert jobs == default_jobs()
+
+    def test_scheduler_options(self, tmp_path):
+        """Keys beyond the job settings are options of the scheduler."""
+        scheduler, jobs = self.read(tmp_path, "[scheduler]\n"
+                                              "  scheduler = 'SLURM'\n"
+                                              "  exclude = 'n1,n2'\n"
+                                              "  launcher = 'mpirun'\n")
+        assert scheduler.name == 'slurm'
+        assert scheduler.given_options() == {'exclude': 'n1,n2',
+                                             'launcher': 'mpirun'}
+        assert 'exclude' not in jobs
+
+    def test_unknown_key(self, tmp_path):
+        with pytest.raises(ValueError, match="wall_time"):
+            self.read(tmp_path, "[scheduler]\n  wall_time = '01:00:00'\n")
+
+    def test_unknown_scheduler(self, tmp_path):
+        with pytest.raises(ValueError, match="not available"):
+            self.read(tmp_path, "[scheduler]\n  scheduler = 'lsf'\n")
+
+    @pytest.mark.parametrize("value", ["0", "2.5", "'10'", "True"])
+    def test_bad_n_tasks(self, tmp_path, value):
+        with pytest.raises(ValueError, match="positive integer"):
+            self.read(tmp_path, f"[scheduler]\n  n_tasks = {value}\n")
+
+
+class TestStackedIniFiles:
+    """The setup stacks several ini files in the given order."""
+
+    @patch('posydon.CLI.popsyn.setup.create_job_scripts')
+    @patch('posydon.CLI.popsyn.setup.create_bash_submit_script')
+    def test_setup_stacks_ini_files(self, mock_bash, mock_jobs,
+                                    tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(totest, 'write_resolved_inifile',
+                            write_resolved_inifile)
+        pop_ini = tmp_path / "pop.ini"
+        pop_ini.write_text("[BinaryPopulation_options]\n"
+                           "  metallicities = [1.]\n"
+                           "  number_of_binaries = 100\n"
+                           "[step_CE]\n"
+                           "  common_envelope_efficiency = 0.5\n"
+                           "[scheduler]\n"
+                           "  n_tasks = 5\n")
+        scheduler_ini = tmp_path / "scheduler.ini"
+        scheduler_ini.write_text("[step_CE]\n"
+                                 "  common_envelope_efficiency = 2.0\n"
+                                 "[scheduler]\n"
+                                 "  n_tasks = 20\n"
+                                 "  account = 'my_account'\n"
+                                 "  exclude = 'n1'\n")
+        args = MagicMock()
+        args.ini_files = [str(pop_ini), str(scheduler_ini)]
+
+        totest.setup_popsyn_function(args)
+
+        # the later file overwrites the earlier one
+        _, jobs, scheduler = mock_jobs.call_args[0]
+        assert jobs['n_tasks'] == 20
+        assert jobs['account'] == 'my_account'
+        assert jobs['walltime'] == '23:00:00'
+        assert scheduler.given_options() == {'exclude': 'n1'}
+        # the resolved ini file is named after the first ini file and lists
+        # both user ini files
+        resolved = tmp_path / "pop_resolved.ini"
+        text = resolved.read_text()
+        assert f"# User ini file: {pop_ini}" in text
+        assert f"# User ini file: {scheduler_ini}" in text
+        from posydon.popsyn.io import simprop_kwargs_from_ini
+        sim = simprop_kwargs_from_ini(str(resolved), use_defaults=False)
+        assert sim['step_CE'][1]['common_envelope_efficiency'] == 2.0
+
+    def test_validate_missing_second_file(self, tmp_path):
+        ini = tmp_path / "pop.ini"
+        ini.write_text("[BinaryPopulation_options]\n")
+        with pytest.raises(FileNotFoundError, match="missing.ini"):
+            totest.validate_ini_file([str(ini), str(tmp_path / "missing.ini")])
+
+    def test_too_few_binaries_for_n_tasks(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        ini = tmp_path / "pop.ini"
+        ini.write_text("[BinaryPopulation_options]\n"
+                       "  number_of_binaries = 10\n"
+                       "[scheduler]\n"
+                       "  n_tasks = 20\n")
+        args = MagicMock()
+        args.ini_files = [str(ini)]
+        with pytest.raises(ValueError, match="less than the number of"):
+            totest.setup_popsyn_function(args)

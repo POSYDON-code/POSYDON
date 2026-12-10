@@ -358,7 +358,7 @@ def create_python_scripts(ini_file):
     print("Created run script and merge script")
 
 
-def create_job_scripts(metallicity, args, scheduler,
+def create_job_scripts(metallicity, jobs, scheduler,
                        path_to_posydon=PATH_TO_POSYDON,
                        path_to_posydon_data=None):
     '''Creates the job array and merge scripts for one metallicity.
@@ -367,8 +367,11 @@ def create_job_scripts(metallicity, args, scheduler,
     ----------
     metallicity : float
         The metallicity in solar units (e.g., 0.02 for Z=0.02)
-    args : argparse.Namespace
-        the arguments passed to `posydon-popsyn setup`
+    jobs : dict
+        The job settings of the run: `n_tasks`, `walltime`,
+        `merge_walltime`, `mem_per_cpu`, `partition`, `account`, `email` and
+        `max_concurrent_jobs` (see the [scheduler] section of the default
+        population ini file)
     scheduler : Scheduler
         The job scheduler backend
     path_to_posydon : str
@@ -385,12 +388,13 @@ def create_job_scripts(metallicity, args, scheduler,
         path_to_posydon_data = os.path.dirname(PATH_TO_POSYDON_DATA)
     str_met = convert_metallicity_to_string(metallicity)
     array_job = popsyn_array_job(
-        metallicity, args.job_array, args.walltime, args.mem_per_cpu,
-        args.partition, args.account, args.email, args.max_concurrent_jobs,
-        path_to_posydon, path_to_posydon_data)
+        metallicity, jobs['n_tasks'], jobs['walltime'], jobs['mem_per_cpu'],
+        jobs['partition'], jobs['account'], jobs['email'],
+        jobs['max_concurrent_jobs'], path_to_posydon, path_to_posydon_data)
     merge_job = popsyn_merge_job(
-        metallicity, args.merge_walltime, args.mem_per_cpu, args.partition,
-        args.account, args.email, path_to_posydon, path_to_posydon_data)
+        metallicity, jobs['merge_walltime'], jobs['mem_per_cpu'],
+        jobs['partition'], jobs['account'], jobs['email'], path_to_posydon,
+        path_to_posydon_data)
     array_script = scheduler.write(array_job,
                                    array_script_name(str_met, scheduler))
     merge_script = scheduler.write(merge_job,
@@ -399,15 +403,15 @@ def create_job_scripts(metallicity, args, scheduler,
     return array_script, merge_script
 
 
-def write_run_settings(args, scheduler, folder='.',
+def write_run_settings(jobs, scheduler, folder='.',
                        path_to_posydon=PATH_TO_POSYDON,
                        path_to_posydon_data=None):
     '''Save the job settings of a population run for later rescues.
 
     Parameters
     ----------
-    args : argparse.Namespace
-        the arguments passed to `posydon-popsyn setup`
+    jobs : dict
+        The job settings of the run, see `create_job_scripts`
     scheduler : Scheduler
         The job scheduler backend
     folder : str
@@ -422,7 +426,9 @@ def write_run_settings(args, scheduler, folder='.',
     '''
     if path_to_posydon_data is None:
         path_to_posydon_data = os.path.dirname(PATH_TO_POSYDON_DATA)
-    settings = {key: _valid_option(args, key) for key in RUN_SETTINGS_KEYS}
+    settings = {key: jobs.get(key) for key in RUN_SETTINGS_KEYS}
+    # the settings file keeps the name of older versions for n_tasks
+    settings['job_array'] = jobs['n_tasks']
     settings['path_to_posydon'] = path_to_posydon
     settings['path_to_posydon_data'] = path_to_posydon_data
     settings['scheduler'] = scheduler.name
