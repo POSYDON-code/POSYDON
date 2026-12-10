@@ -22,8 +22,10 @@ The scheduler is selected, and its options are given, as follows:
      - Select the scheduler
      - Scheduler options
    * - ``posydon-popsyn setup``
-     - ``--scheduler slurm``
-     - ``--scheduler_option KEY=VALUE`` (repeatable)
+     - ``scheduler = 'slurm'`` in the ``[scheduler]`` section of the
+       population ini file
+     - other keys in the ``[scheduler]`` section, e.g. ``exclude``
+       (see :ref:`pop-params-guide`)
    * - ``posydon-setup-grid``
      - ``--submission-type slurm``
      - keys in the ``[slurm]`` (or ``[scheduler]``) ini section
@@ -56,8 +58,8 @@ Each array task is a SLURM array task, started with ``srun``.
    * - Option
      - Description
    * - ``exclude``
-     - Comma separated list of nodes to exclude. For ``posydon-popsyn`` this
-       is also available as ``--exclude``.
+     - Comma separated list of nodes to exclude. For ``posydon-popsyn check``
+       this is also available as ``--exclude``.
    * - ``launcher``
      - Command prefix starting a task (default: ``srun``).
 

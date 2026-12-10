@@ -50,6 +50,14 @@ The rules for combining the two files are:
   hooks (``TimingHooks`` and ``StepNamesHooks``) are used.
 * Sections that only appear in your file, such as a new step, are added.
 
+You can also split your configuration over several files and give all of
+them to ``posydon-popsyn setup``. They are stacked on the defaults in the
+given order, so a later file overwrites the values of an earlier one:
+
+.. code-block:: bash
+
+    posydon-popsyn setup population_params.ini scheduler.ini
+
 ``posydon-popsyn setup`` checks that every step used by the flow chart is
 defined, and warns about step sections that are neither used by the flow
 chart nor part of the default file.
@@ -71,7 +79,73 @@ Resolved ini file
 parameter of the run, which includes the defaults combined with your file.
 The population synthesis jobs read this resolved file directly for the runs.
 Keep it together with the population output as the record of how the population was run.
+If you give several files, the resolved file is named after the first one
+and lists all of them.
 You can also write it yourself with :func:`~posydon.popsyn.io.write_resolved_inifile`.
+
+
+Job scheduler
+~~~~~~~~~~~~~
+
+``posydon-popsyn setup`` reads the job scheduler and the settings of the job
+scripts from the ``[scheduler]`` section. Like any other section, you only
+need to give the values that differ from the defaults, either in your
+population ini file or in a separate file that you stack on it (e.g. one
+``scheduler.ini`` per cluster):
+
+.. code-block:: ini
+
+    [scheduler]
+      n_tasks = 10
+      walltime = '00:14:00'
+      mem_per_cpu = '5G'
+      partition = 'debug-cpu'
+      account = 'my_account'
+      email = 'me@example.com'
+      exclude = 'node01,node02'
+
+The values are Python literals, so strings need quotes.
+
+.. list-table::
+   :widths: 30 20 50
+   :header-rows: 1
+
+   * - Parameter
+     - Default
+     - Description
+   * - ``scheduler``
+     - ``'slurm'``
+     - The job scheduler to create job scripts for, see :ref:`job_schedulers`.
+   * - ``n_tasks``
+     - ``10``
+     - The number of tasks the population of each metallicity is split into
+       (the length of the job array).
+   * - ``walltime``
+     - ``'23:00:00'``
+     - The walltime of each task.
+   * - ``merge_walltime``
+     - ``'12:00:00'``
+     - The walltime of the merge job.
+   * - ``mem_per_cpu``
+     - ``'9G'``
+     - The memory per cpu of each task.
+   * - ``partition``
+     - ``None``
+     - The cluster partition (or queue) to run the jobs on.
+   * - ``account``
+     - ``None``
+     - The account to charge the jobs to.
+   * - ``email``
+     - ``None``
+     - An email for notifications about failed jobs.
+   * - ``max_concurrent_jobs``
+     - ``None``
+     - The maximum number of tasks running at once.
+
+Any other key is an option of the selected scheduler, such as ``exclude``
+for SLURM; :ref:`job_schedulers` lists the options of each scheduler. A key
+that is neither in the table nor an option of the scheduler stops the setup
+with an error, since it is usually a typo.
 
 
 Environment Variables
