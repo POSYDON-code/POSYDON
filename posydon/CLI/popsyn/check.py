@@ -12,6 +12,7 @@ import subprocess
 import numpy as np
 
 from posydon.CLI.io import (
+    array_script_name,
     clear_previous_lines,
     create_bash_submit_rescue_script,
     create_batch_rescue_script,
@@ -27,12 +28,6 @@ from posydon.popsyn.io import RESOLVED_INI_SUFFIX, binarypop_kwargs_from_ini
 from posydon.popsyn.synthetic_population import Population
 from posydon.utils.common_functions import convert_metallicity_to_string
 from posydon.utils.posydonwarning import Pwarn
-
-# File naming patterns of SLURM runs (see posydon.CLI.io for all schedulers)
-MERGE_SCRIPT_PATTERN = "{met}_Zsun_merge_popsyn.slurm"
-ARRAY_SCRIPT_PATTERN = "{met}_Zsun_slurm_array.slurm"
-RESCUE_SCRIPT_PATTERN = "{met}_Zsun_rescue.slurm"
-RESUBMIT_SCRIPT = "resubmit_slurm.sh"
 
 # Messages written by the schedulers when the walltime is exceeded
 TIME_LIMIT_MESSAGES = ("DUE TO TIME LIMIT",)
@@ -332,7 +327,9 @@ def get_expected_batch_count(run_folder, str_met):
         count = settings.get('job_array')
         return int(count) if count is not None else None
 
-    slurm_script = os.path.join(run_folder, ARRAY_SCRIPT_PATTERN.format(met=str_met))
+    # runs set up before popsyn_jobs.json existed used SLURM
+    slurm_script = os.path.join(
+        run_folder, array_script_name(str_met, get_scheduler('slurm')))
 
     if not os.path.exists(slurm_script):
         return None
