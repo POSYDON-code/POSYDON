@@ -16,6 +16,39 @@ from posydon.CLI.schedulers import get_scheduler
 from posydon.utils.common_functions import convert_metallicity_to_string
 
 
+# Write SLURM popsyn scripts as `posydon-popsyn setup` and `check` do
+def write_slurm_array(metallicity, job_array_length, partition, email,
+                      walltime, account, mem_per_cpu, max_concurrent_jobs,
+                      exclude, path_to_posydon, path_to_posydon_data,
+                      missing_indices=None):
+    scheduler = get_scheduler('slurm', exclude=exclude)
+    job = totest.popsyn_array_job(metallicity, job_array_length, walltime,
+                                  mem_per_cpu, partition, account, email,
+                                  max_concurrent_jobs, path_to_posydon,
+                                  path_to_posydon_data,
+                                  task_ids=missing_indices)
+    str_met = convert_metallicity_to_string(metallicity)
+    name = (totest.array_script_name if missing_indices is None
+            else totest.rescue_script_name)
+    scheduler.write(job, name(str_met, scheduler))
+
+
+def write_slurm_rescue(metallicity, missing_indices, job_array_length,
+                       **kwargs):
+    write_slurm_array(metallicity, job_array_length,
+                      missing_indices=missing_indices, **kwargs)
+
+
+def write_slurm_merge(metallicity, partition, email, merge_walltime, account,
+                      mem_per_cpu, path_to_posydon, path_to_posydon_data):
+    scheduler = get_scheduler('slurm')
+    job = totest.popsyn_merge_job(metallicity, merge_walltime, mem_per_cpu,
+                                  partition, account, email, path_to_posydon,
+                                  path_to_posydon_data)
+    str_met = convert_metallicity_to_string(metallicity)
+    scheduler.write(job, totest.merge_script_name(str_met, scheduler))
+
+
 class TestOutputUtilityFunctions:
     """Test class for output utility functions."""
 
@@ -155,10 +188,10 @@ class TestScriptCreation:
 
 
 class TestSlurmScriptCreation:
-    """Test class for SLURM script creation functions."""
+    """Test the SLURM scripts of posydon-popsyn."""
 
-    def test_create_slurm_array(self, tmp_path):
-        """Test that create_slurm_array creates a SLURM array script."""
+    def test_slurm_array(self, tmp_path):
+        """Test that the SLURM array script creates a SLURM array script."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -173,7 +206,7 @@ class TestSlurmScriptCreation:
             path_to_posydon = "/path/to/posydon"
             path_to_posydon_data = "/path/to/data"
 
-            totest.create_slurm_array(
+            write_slurm_array(
                 metallicity, job_array_length, partition, email,
                 walltime, account, mem_per_cpu,
                 max_concurrent_jobs=None, exclude=None,
@@ -201,8 +234,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_array_minimal(self, tmp_path):
-        """Test create_slurm_array with minimal options (no email, partition, account)."""
+    def test_slurm_array_minimal(self, tmp_path):
+        """Test the SLURM array script with minimal options (no email, partition, account)."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -210,7 +243,7 @@ class TestSlurmScriptCreation:
             metallicity = 1.0
             job_array_length = 5
 
-            totest.create_slurm_array(
+            write_slurm_array(
                 metallicity, job_array_length,
                 partition=None, email=None,
                 walltime="12:00:00", account=None,
@@ -231,8 +264,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_array_with_max_concurrent_jobs(self, tmp_path):
-        """Test create_slurm_array with max_concurrent_jobs set."""
+    def test_slurm_array_with_max_concurrent_jobs(self, tmp_path):
+        """Test the SLURM array script with max_concurrent_jobs set."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -241,7 +274,7 @@ class TestSlurmScriptCreation:
             job_array_length = 10
             max_concurrent_jobs = 5
 
-            totest.create_slurm_array(
+            write_slurm_array(
                 metallicity, job_array_length,
                 partition=None, email=None,
                 walltime="24:00:00", account=None,
@@ -262,8 +295,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_array_with_exclude(self, tmp_path):
-        """Test create_slurm_array with exclude set."""
+    def test_slurm_array_with_exclude(self, tmp_path):
+        """Test the SLURM array script with exclude set."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -272,7 +305,7 @@ class TestSlurmScriptCreation:
             job_array_length = 10
             exclude = "node01,node02"
 
-            totest.create_slurm_array(
+            write_slurm_array(
                 metallicity, job_array_length,
                 partition=None, email=None,
                 walltime="24:00:00", account=None,
@@ -292,8 +325,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_merge(self, tmp_path):
-        """Test that create_slurm_merge creates a merge SLURM script."""
+    def test_slurm_merge(self, tmp_path):
+        """Test that the SLURM merge script creates a merge SLURM script."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -307,7 +340,7 @@ class TestSlurmScriptCreation:
             path_to_posydon = "/path/to/posydon"
             path_to_posydon_data = "/path/to/data"
 
-            totest.create_slurm_merge(
+            write_slurm_merge(
                 metallicity, partition, email,
                 merge_walltime, account, mem_per_cpu,
                 path_to_posydon, path_to_posydon_data
@@ -328,14 +361,14 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_merge_debug_partition(self, tmp_path):
+    def test_slurm_merge_debug_partition(self, tmp_path):
         """Test that debug-cpu partition overrides walltime."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
         try:
             metallicity = 1.0
-            totest.create_slurm_merge(
+            write_slurm_merge(
                 metallicity=metallicity,
                 partition="debug-cpu",
                 email=None,
@@ -355,14 +388,14 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_merge_minimal(self, tmp_path):
-        """Test create_slurm_merge with no optional parameters to cover empty optional_section branch."""
+    def test_slurm_merge_minimal(self, tmp_path):
+        """Test the SLURM merge script with no optional parameters to cover empty optional_section branch."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
         try:
             metallicity = 1.0
-            totest.create_slurm_merge(
+            write_slurm_merge(
                 metallicity=metallicity,
                 partition=None,  # No partition
                 email=None,       # No email
@@ -389,8 +422,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_rescue(self, tmp_path):
-        """Test that create_slurm_rescue creates a rescue script."""
+    def test_slurm_rescue(self, tmp_path):
+        """Test that the SLURM rescue script creates a rescue script."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -399,7 +432,7 @@ class TestSlurmScriptCreation:
             missing_indices = [1, 3, 5, 7]
             job_array_length = 10
 
-            totest.create_slurm_rescue(
+            write_slurm_rescue(
                 metallicity=metallicity,
                 missing_indices=missing_indices,
                 job_array_length=job_array_length,
@@ -427,8 +460,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_rescue_minimal(self, tmp_path):
-        """Test create_slurm_rescue with no optional parameters to cover empty optional_section branch."""
+    def test_slurm_rescue_minimal(self, tmp_path):
+        """Test the SLURM rescue script with no optional parameters to cover empty optional_section branch."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -437,7 +470,7 @@ class TestSlurmScriptCreation:
             missing_indices = [2, 4]
             job_array_length = 10
 
-            totest.create_slurm_rescue(
+            write_slurm_rescue(
                 metallicity=metallicity,
                 missing_indices=missing_indices,
                 job_array_length=job_array_length,
@@ -468,8 +501,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_rescue_with_max_concurrent_jobs(self, tmp_path):
-        """Test create_slurm_rescue with max_concurrent_jobs set."""
+    def test_slurm_rescue_with_max_concurrent_jobs(self, tmp_path):
+        """Test the SLURM rescue script with max_concurrent_jobs set."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -479,7 +512,7 @@ class TestSlurmScriptCreation:
             job_array_length = 10
             max_concurrent_jobs = 4
 
-            totest.create_slurm_rescue(
+            write_slurm_rescue(
                 metallicity=metallicity,
                 missing_indices=missing_indices,
                 job_array_length=job_array_length,
@@ -504,8 +537,8 @@ class TestSlurmScriptCreation:
         finally:
             os.chdir(original_dir)
 
-    def test_create_slurm_rescue_with_exclude(self, tmp_path):
-        """Test create_slurm_rescue with exclude set."""
+    def test_slurm_rescue_with_exclude(self, tmp_path):
+        """Test the SLURM rescue script with exclude set."""
         original_dir = os.getcwd()
         os.chdir(tmp_path)
 
@@ -515,7 +548,7 @@ class TestSlurmScriptCreation:
             job_array_length = 10
             exclude = "node01,node02"
 
-            totest.create_slurm_rescue(
+            write_slurm_rescue(
                 metallicity=metallicity,
                 missing_indices=missing_indices,
                 job_array_length=job_array_length,
@@ -1111,13 +1144,6 @@ class TestSchedulerIndependentFunctions:
         assert settings['max_concurrent_jobs'] is None
         assert settings['path_to_posydon'] == "/p"
         assert totest.read_run_settings(str(tmp_path / "nothing")) is None
-
-    def test_create_slurm_scripts(self, setup_args, tmp_path, monkeypatch):
-        monkeypatch.chdir(tmp_path)
-        setup_args.scheduler = None
-        totest.create_slurm_scripts(1.0, setup_args)
-        assert os.path.exists("1e+00_Zsun_slurm_array.slurm")
-        assert os.path.exists("1e+00_Zsun_merge_popsyn.slurm")
 
     def test_scheduler_for_run(self, setup_args):
         args = MagicMock()
