@@ -41,6 +41,12 @@ class TestHelpers:
     def test_mail_type_to_pbs(self, mail_type, expected):
         assert totest.mail_type_to_pbs(mail_type) == expected
 
+    def test_has_placeholder(self):
+        assert totest.has_placeholder("a {job_end} b", "job_end")
+        assert totest.has_placeholder("{task_id:03d}", "task_id")
+        assert not totest.has_placeholder("{task_id}", "job_end")
+        assert not totest.has_placeholder(None, "task_id")
+
 
 class TestTasksPerNode:
 

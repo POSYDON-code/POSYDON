@@ -31,13 +31,12 @@ import re
 import shlex
 
 from posydon.CLI.schedulers.base import Scheduler
-from posydon.CLI.schedulers.utils import (
-    has_placeholder,
+from posydon.CLI.schedulers.units import (
     memory_to_gb,
-    replace_placeholders,
     walltime_to_hms,
     walltime_to_seconds,
 )
+from posydon.CLI.schedulers.utils import PLACEHOLDER_RE, replace_placeholders
 
 # Launcher templates by name. {mpiexec} is the mpiexec found by the job
 # script (see `mpiexec_search`), {ntasks} the number of ranks, {ppn} the ranks
@@ -94,6 +93,12 @@ JOB_END_VARIABLE = 'POSYDON_JOB_END'
 TASK_ORDERS = ('dynamic', 'static')
 # a job line setting the number of OpenMP threads
 OMP_EXPORT = re.compile(r"\s*export\s+OMP_NUM_THREADS=")
+
+
+def has_placeholder(text, name):
+    """Whether `text` contains the placeholder `name` (with any spec)."""
+    return any(match.group(1) == name
+               for match in PLACEHOLDER_RE.finditer(text or ''))
 
 
 def pbs_job_name(name):

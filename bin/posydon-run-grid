@@ -19,7 +19,7 @@ import numpy as np
 import pandas
 
 from posydon.active_learning.psy_cris.utils import parse_inifile
-from posydon.CLI.schedulers.utils import walltime_to_seconds
+from posydon.CLI.schedulers.units import walltime_to_seconds
 from posydon.grids.psygrid import PSyGrid
 from posydon.grids.termination_flags import get_flag_from_MESA_output
 from posydon.utils import gridutils as utils

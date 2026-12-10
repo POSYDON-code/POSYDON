@@ -29,7 +29,7 @@ import sys
 import time
 
 from posydon.CLI.schedulers.pbs import SITES
-from posydon.CLI.schedulers.utils import memory_to_gb
+from posydon.CLI.schedulers.units import memory_to_gb
 
 STATS_FIELDS = ('event', 'job_id', 'task_id', 'rank', 'host', 'time',
                 'elapsed_s', 'exit_code', 'user_cpu_s', 'sys_cpu_s',
