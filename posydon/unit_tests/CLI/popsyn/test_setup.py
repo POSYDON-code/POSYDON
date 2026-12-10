@@ -82,6 +82,55 @@ class TestSNModelValidation:
         # Should be called twice: once normal, once with verbose=True
         assert mock_get_sn_name.call_count == 2
 
+    @pytest.mark.parametrize("mechanism", totest.MALTSEV_MECHANISMS)
+    @patch('posydon.CLI.popsyn.setup.get_SN_MODEL_NAME')
+    def test_check_SN_MODEL_validity_maltsev_with_interp_true(
+            self, mock_get_sn_name, mechanism):
+        """The stochastic Maltsev+25 mechanisms cannot use grid values."""
+        simprop_kwargs = {
+            'step_SN': (StepSN, {'use_interp_values': True,
+                                 'mechanism': mechanism})
+        }
+        with pytest.raises(ValueError, match="cannot be used with "
+                                             "use_interp_values = True"):
+            totest.check_SN_MODEL_validity(simprop_kwargs)
+        mock_get_sn_name.assert_not_called()
+
+    @pytest.mark.parametrize("mechanism", totest.MALTSEV_MECHANISMS)
+    @patch('posydon.CLI.popsyn.setup.get_SN_MODEL_NAME')
+    def test_check_SN_MODEL_validity_maltsev_with_interp_false(
+            self, mock_get_sn_name, mechanism):
+        """Maltsev+25 with use_interp_values=False; the class supplies the
+        Maltsev+25 parameters the section leaves out."""
+        simprop_kwargs = {
+            'step_SN': (StepSN, {'use_interp_values': False,
+                                 'mechanism': mechanism})
+        }
+        assert totest.check_SN_MODEL_validity(simprop_kwargs) is True
+        mock_get_sn_name.assert_not_called()
+
+    @patch('posydon.CLI.popsyn.setup.get_SN_MODEL_NAME')
+    def test_check_SN_MODEL_validity_maltsev_missing_parameters(
+            self, mock_get_sn_name):
+        """Missing Maltsev+25 parameters are reported and fail the check."""
+        class NoFallbackSN(StepSN):
+            DEFAULT_KWARGS = {
+                k: v for k, v in StepSN.DEFAULT_KWARGS.items()
+                if k != 'Maltsev25_MCO_fallback_fraction'}
+
+        simprop_kwargs = {
+            'step_SN': (NoFallbackSN, {'use_interp_values': False,
+                                       'mechanism': 'Maltsev+25-MCO-rapid'})
+        }
+        # match by name: other tests may reload posydon.utils.posydonwarning
+        with pytest.warns(Warning,
+                          match="Maltsev25_MCO_fallback_fraction") as record:
+            result = totest.check_SN_MODEL_validity(simprop_kwargs)
+        assert result is False
+        assert any(type(w.message).__name__ == "IncompletenessWarning"
+                   for w in record)
+        mock_get_sn_name.assert_not_called()
+
     @patch('posydon.CLI.popsyn.setup.get_SN_MODEL_NAME')
     def test_check_SN_MODEL_validity_custom_class(self, mock_get_sn_name):
         """A class that is not a StepSN skips the SN model check."""
