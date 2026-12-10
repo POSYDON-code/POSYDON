@@ -12,7 +12,8 @@ scripts and submission lines. Get a scheduler with `get_scheduler`::
     scheduler.write(job, scheduler.file_name('example'))
 
 To support another scheduler, subclass `Scheduler` and add it to
-`SCHEDULERS`.
+`SCHEDULERS`. The documentation page "Job schedulers" describes how the
+classes work together.
 """
 
 __authors__ = [
