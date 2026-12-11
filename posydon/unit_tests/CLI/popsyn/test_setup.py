@@ -499,7 +499,7 @@ class TestResolvedIni:
 
     @patch('posydon.CLI.popsyn.setup.create_job_scripts')
     @patch('posydon.CLI.popsyn.setup.create_bash_submit_script')
-    def test_setup_writes_resolved_ini(self, mock_bash, mock_slurm,
+    def test_setup_writes_resolved_ini(self, mock_bash, mock_jobs,
                                        tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr(totest, 'write_resolved_inifile',
@@ -511,7 +511,7 @@ class TestResolvedIni:
                             "  common_envelope_efficiency = 0.5\n")
         args = MagicMock()
         args.ini_file = str(user_ini)
-        args.job_array = 10
+        args.n_tasks = 10
 
         totest.setup_popsyn_function(args)
 

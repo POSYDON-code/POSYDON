@@ -678,7 +678,7 @@ def get_job_array_environment(environ=None):
             'TASK_COUNT': None}
 
 
-def binarypop_kwargs_from_ini(path, verbose=False):
+def binarypop_kwargs_from_ini(path, verbose=False, use_defaults=True):
     """Convert an inifile into kwargs for the BinaryPopulation class.
 
     Parameters
