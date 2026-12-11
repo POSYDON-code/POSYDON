@@ -21,11 +21,13 @@ __authors__ = [
 ]
 
 from posydon.CLI.schedulers.base import ArraySpec, JobSpec, Scheduler
+from posydon.CLI.schedulers.pbs import PBSScheduler
 from posydon.CLI.schedulers.slurm import SlurmScheduler
 
 # registry of the available scheduler backends
 SCHEDULERS = {
     SlurmScheduler.name: SlurmScheduler,
+    PBSScheduler.name: PBSScheduler,
 }
 DEFAULT_SCHEDULER = 'slurm'
 
@@ -99,8 +101,8 @@ def scheduler_options_from_mapping(name, mapping):
 def parse_option_strings(option_strings):
     """Parse ["key=value", ...] (e.g. from the command line) into a dict.
 
-    The value is everything after the first "=", so "select=system=crux"
-    gives {'select': 'system=crux'}.
+    The value is everything after the first "=", so "select=system=abc"
+    gives {'select': 'system=abc'}.
     """
     options = {}
     for text in option_strings or []:
@@ -113,6 +115,7 @@ def parse_option_strings(option_strings):
 
 
 __all__ = ['ArraySpec', 'JobSpec', 'Scheduler', 'SlurmScheduler',
+           'PBSScheduler',
            'SCHEDULERS', 'DEFAULT_SCHEDULER', 'get_scheduler',
            'normalize_scheduler_name', 'parse_option_strings',
            'scheduler_names', 'scheduler_options_from_mapping']
