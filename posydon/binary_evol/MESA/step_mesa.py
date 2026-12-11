@@ -34,6 +34,7 @@ from posydon.utils.common_functions import (
     set_binary_to_failed,
 )
 from posydon.utils.data_download import data_download
+from posydon.utils.ini_defaults import section_defaults
 from posydon.utils.posydonerror import FlowError, GridError
 from posydon.utils.posydonwarning import Pwarn
 
@@ -161,20 +162,13 @@ def _collect_sn_model_values(sn_row, star_idx):
 class MesaGridStep:
     """Superclass for steps using the POSYDON grids."""
 
-    DEFAULT_KWARGS = {'metallicity': None,
+    # parameters set at run time, which are not in the inifile
+    RUNTIME_KWARGS = {'metallicity': None,
                       'grid_path': None,
-                      'interpolation_path': None,
-                      'interpolation_filename': None,
-                      'interpolation_method': 'nearest_neighbour',
-                      'save_initial_conditions': True,
-                      'track_interpolation': False,
-                      'stop_method': 'stop_at_max_time', # "stop_at_end"
-                      'stop_star': 'star_1',
-                      'stop_var_name': None,
-                      'stop_value': None,
-                      'stop_interpolate': True,
-                      'RNG': np.random.default_rng(),
-                      'verbose': False}
+                      'RNG': np.random.default_rng()}
+    # all other defaults come from the default inifile; subclasses use their
+    # own section, steps without a section use the one of step_HMS_HMS
+    DEFAULT_KWARGS = {**RUNTIME_KWARGS, **section_defaults('step_HMS_HMS')}
 
     def __init__(self, **kwargs):
         """Evolve a binary object given a MESA grid or interpolation object.
@@ -299,10 +293,7 @@ class MesaGridStep:
         # Check if interpolation files exist
         if not (os.path.exists(self.grid_name.replace('%d','0')) or
                 os.path.exists(self.grid_name.replace('_%d',''))):
-            Pwarn(f"While loading interpolators, unable to find {self.grid_name}."
-                   "Attempting to download the data from Zenodo.",
-                   "MissingFilesWarning")
-            data_download()
+            data_download(confirm=True, missing_file=self.grid_name)
 
         if self.verbose:
             print("loading psyTrackInterp: {}".format(self.grid_name))
@@ -318,7 +309,7 @@ class MesaGridStep:
 
         # Check if interpolation files exist
         if not os.path.exists(filename):
-            data_download()
+            data_download(confirm=True, missing_file=filename)
 
         # Load interpolator
         self._Interp = IFInterpolator()
@@ -370,67 +361,71 @@ class MesaGridStep:
 
         if self.flip_stars_before_step:
             flip_stars(binary)
-        max_MESA_sim_time = self.get_final_MESA_step_time()
+        # always flip the stars back, even if the step raises an error;
+        # otherwise a failed binary keeps star_1 and star_2 (including their
+        # full histories) swapped
+        try:
+            max_MESA_sim_time = self.get_final_MESA_step_time()
 
-        if pd.isna(max_MESA_sim_time):
+            if pd.isna(max_MESA_sim_time):
+                binary.state = 'initial_RLOF'
+                return
+
+            step_will_exceed_max_time = (binary.time+max_MESA_sim_time
+                                        > binary.properties.max_simulation_time)
+            if (step_will_exceed_max_time
+                    and self.stop_method == 'stop_at_max_time'):
+
+                if self.interpolation_method != 'nearest_neighbour':
+                    self.closest_binary, self.nearest_neighbour_distance, \
+                        self.termination_flags = self._psyTrackInterp.evaluate(self.binary)
+
+                if self.track_interpolation:
+                    self.flush_history = False
+                else:
+                    self.flush_history = True
+                self.update_properties_NN(star_1_CO=self.star_1_CO,
+                                          star_2_CO=self.star_2_CO,
+                                          track_interpolation=True)
+            else:
+                self.step(binary, interp_method=self.interpolation_method)
+
+            if (self.stop_method == 'stop_at_max_time'
+                    and binary.time >= binary.properties.max_simulation_time):
+
+                # self.flush_history = True # needed???
+
+                # stop_at_condition looks through the MESA output appended to
+                # the binary object. The times have already been added to the
+                # binary's start time, so the correct value to pass is
+                # max_simulation_time
+                self.stop_at_condition(binary,
+                                       star='star_1',
+                                       property='time',
+                                       value=binary.properties.max_simulation_time,
+                                       interpolate=self.stop_interpolate,
+                                       star_1_CO=self.star_1_CO,
+                                       star_2_CO=self.star_2_CO)
+            elif self.stop_method == 'stop_at_condition':
+                self.stop_at_condition(binary,
+                                       property=self.stop_var_name,
+                                       value=self.stop_value,
+                                       star=self.stop_star,
+                                       interpolate=self.stop_interpolate,
+                                       star_1_CO=self.star_1_CO,
+                                       star_2_CO=self.star_2_CO)
+            else:
+                self.stop_at_end(binary,
+                                 property=self.stop_var_name,
+                                 value=self.stop_value,
+                                 star=self.stop_star,
+                                 interpolate=self.stop_interpolate,
+                                 star_1_CO=self.star_1_CO,
+                                 star_2_CO=self.star_2_CO)
+        finally:
             if self.flip_stars_before_step:
                 flip_stars(binary)
-            binary.state = 'initial_RLOF'
-            return
 
-        step_will_exceed_max_time = (binary.time+max_MESA_sim_time
-                                    > binary.properties.max_simulation_time)
-        if (step_will_exceed_max_time
-                and self.stop_method == 'stop_at_max_time'):
-
-            if self.interpolation_method != 'nearest_neighbour':
-                self.closest_binary, self.nearest_neighbour_distance, \
-                    self.termination_flags = self._psyTrackInterp.evaluate(self.binary)
-
-            if self.track_interpolation:
-                self.flush_history = False
-            else:
-                self.flush_history = True
-            self.update_properties_NN(star_1_CO=self.star_1_CO,
-                                      star_2_CO=self.star_2_CO,
-                                      track_interpolation=True)
-        else:
-            self.step(binary, interp_method=self.interpolation_method)
-
-        if (self.stop_method == 'stop_at_max_time'
-                and binary.time >= binary.properties.max_simulation_time):
-
-            # self.flush_history = True # needed???
-
-            # stop_at_condition looks through the MESA output appended to the
-            # binary object. The times have already been added to the binary's
-            # start time, so the correct value to pass is max_simulation_time
-            self.stop_at_condition(binary,
-                                   star='star_1',
-                                   property='time',
-                                   value=binary.properties.max_simulation_time,
-                                   interpolate=self.stop_interpolate,
-                                   star_1_CO=self.star_1_CO,
-                                   star_2_CO=self.star_2_CO)
-        elif self.stop_method == 'stop_at_condition':
-            self.stop_at_condition(binary,
-                                   property=self.stop_var_name,
-                                   value=self.stop_value,
-                                   star=self.stop_star,
-                                   interpolate=self.stop_interpolate,
-                                   star_1_CO=self.star_1_CO,
-                                   star_2_CO=self.star_2_CO)
-        else:
-            self.stop_at_end(binary,
-                             property=self.stop_var_name,
-                             value=self.stop_value,
-                             star=self.stop_star,
-                             interpolate=self.stop_interpolate,
-                             star_1_CO=self.star_1_CO,
-                             star_2_CO=self.star_2_CO)
-
-        if self.flip_stars_before_step:
-            flip_stars(binary)
         if binary.time > binary.properties.max_simulation_time:
             binary.event = 'MaxTime_exceeded'
         elif binary.time == binary.properties.max_simulation_time:
@@ -1288,6 +1283,9 @@ class MesaGridStep:
 class MS_MS_step(MesaGridStep):
     """Class for performing the MESA step for a MS-MS binary."""
 
+    DEFAULT_KWARGS = {**MesaGridStep.RUNTIME_KWARGS,
+                      **section_defaults('step_HMS_HMS')}
+
     def __init__(self, *args, **kwargs):
         """Initialize a MS_MS_step instance."""
         self.grid_type = 'HMS_HMS'
@@ -1327,7 +1325,7 @@ class MS_MS_step(MesaGridStep):
               state_2 == 'H-rich_Core_H_burning' and
               event == 'ZAMS' and
               self.m1_min <= m2 <= self.m1_max and
-              np.max([self.q_min, 0.5/m1]) <= 1./mass_ratio <= self.q_max and
+              np.max([self.q_min, 0.5/m2]) <= 1./mass_ratio <= self.q_max and
               self.p_min <= p <= self.p_max):
             self.flip_stars_before_step = True
             super().__call__(self.binary)
@@ -1393,6 +1391,9 @@ class MS_MS_step(MesaGridStep):
 
 class CO_HMS_RLO_step(MesaGridStep):
     """Class for performing the MESA step for a CO-HMS_RLO binary."""
+
+    DEFAULT_KWARGS = {**MesaGridStep.RUNTIME_KWARGS,
+                      **section_defaults('step_CO_HMS_RLO')}
 
     def __init__(self, *args, **kwargs):
         """Initialize a CO_HMS_RLO_step instance."""
@@ -1520,6 +1521,9 @@ class CO_HMS_RLO_step(MesaGridStep):
 
 class CO_HeMS_RLO_step(MesaGridStep):
     """Class for performing the MESA step for a CO-HeMS_RLO binary."""
+
+    DEFAULT_KWARGS = {**MesaGridStep.RUNTIME_KWARGS,
+                      **section_defaults('step_CO_HeMS_RLO')}
 
     def __init__(self, *args, **kwargs):
         """Initialize a CO_HeMS_RLO_step instance."""
@@ -1652,6 +1656,9 @@ class CO_HeMS_RLO_step(MesaGridStep):
 
 class CO_HeMS_step(MesaGridStep):
     """Class for performing the MESA step for a CO-HeMS binary."""
+
+    DEFAULT_KWARGS = {**MesaGridStep.RUNTIME_KWARGS,
+                      **section_defaults('step_CO_HeMS')}
 
     def __init__(self, *args, **kwargs):
         """Initialize a CO_HeMS_step instance."""
