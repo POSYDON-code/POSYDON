@@ -37,7 +37,7 @@ several distribution families. The table below summarizes the main options.
      - Any IMF class available in ``posydon.popsyn.IMFs``
      - ``primary_mass_scheme``, ``primary_mass_min``, ``primary_mass_max``
      - The scheme name is resolved dynamically from the IMF module. If it is not
-       recognized, a flat distribution is used and a warning is emitted.
+       recognized, a ``ValueError`` is thrown.
    * - Mass ratio
      - ``flat_mass_ratio``, ``power_law_mass_ratio``
      - For ``flat_mass_ratio``: ``secondary_mass_scheme`` plus
