@@ -138,6 +138,7 @@ that step:
        3  ORIGINAL_COMPRESSIONS         a list of lists of the ORIGINAL compression to calculate the extra values from (the first one is used for all compressions for that grid type)
        4  INTERPOLATION_METHODS         a list of the interpolator types which are trained
        4  CONTROL_GRIDS                 a list of lists of control grids for the :samp:`GRID_SLICES`; it needs to have the same number of entries as the :samp:`GRID_SLICES`; use an empty string to specify no control grid
+       4  VALIDATION_GRIDS              a list of lists of validation grids for the :samp:`GRID_SLICES`, used while training the interpolators; it needs to have the same number of entries as the :samp:`GRID_SLICES`
        R  RERUN_TYPE                    a defined rerun type
        R  CLUSTER                       cluster name to get the appropriate :samp:`ini` file
     ====  ============================  ===========

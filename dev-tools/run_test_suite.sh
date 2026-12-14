@@ -104,7 +104,7 @@ fi
 ENV_PREFIX="$WORK_DIR/conda_env"
 
 echo "🐍 Creating conda environment at $ENV_PREFIX"
-conda create --prefix="$ENV_PREFIX" python=3.11 -y -q 2>&1 | sed 's/^/    /'
+conda create --prefix="$ENV_PREFIX" -c conda-forge --override-channels python=3.11 -y -q 2>&1 | sed 's/^/    /'
 conda activate "$ENV_PREFIX"
 
 echo "📦 Installing POSYDON"
@@ -120,7 +120,7 @@ echo "  Resolved SHA: $ACTUAL_SHA"
 
 # override environment's PATH_TO_POSYDON variable to point to the
 # current branch's clone for these tests
-#PATH_TO_POSYDON=$CLONE_DIR
+export PATH_TO_POSYDON=$CLONE_DIR
 
 # copy this branch's default .ini file to perform tests
 DEFAULT_INI="${CLONE_DIR}/posydon/popsyn/population_params_default.ini"
@@ -139,27 +139,27 @@ for Z in $METALLICITIES; do
     echo "  Log:    $LOG_FILE"
     echo "============================================================"
 
-    #python "$SUITE_SCRIPT" \
-    #    --metallicity "$Z" \
-    #    --output "$OUTPUT_FILE" \
-    #    --branch "$BRANCH" \
-    #    --sha "$ACTUAL_SHA" \
-    #    2>&1 | tee "$LOG_FILE"
-    #EXIT_CODE=${PIPESTATUS[0]}
+    python "$SUITE_SCRIPT" \
+       --metallicity "$Z" \
+       --output "$OUTPUT_FILE" \
+       --branch "$BRANCH" \
+       --sha "$ACTUAL_SHA" \
+       2>&1 | tee "$LOG_FILE"
+    EXIT_CODE=${PIPESTATUS[0]}
 
-    #if [ $EXIT_CODE -eq 137 ]; then
-    #    echo "ERROR: Process killed (likely OOM) for Z=${Z}. Exit code 137 (SIGKILL)." >&2
-    #    echo "  Consider increasing job memory." >&2
-    #    FAILED=$((FAILED + 1))
-    #elif [ $EXIT_CODE -ne 0 ]; then
-    #    echo "WARNING: Suite failed for Z=${Z} (exit code $EXIT_CODE). Check $LOG_FILE" >&2
-    #    FAILED=$((FAILED + 1))
-    #elif [ ! -f "$OUTPUT_FILE" ]; then
-    #    echo "WARNING: Output file not created for Z=${Z}" >&2
-    #    FAILED=$((FAILED + 1))
-    #else
-    #    echo "  Z=${Z} Zsun complete."
-    #fi
+    if [ $EXIT_CODE -eq 137 ]; then
+       echo "ERROR: Process killed (likely OOM) for Z=${Z}. Exit code 137 (SIGKILL)." >&2
+       echo "  Consider increasing job memory." >&2
+       FAILED=$((FAILED + 1))
+    elif [ $EXIT_CODE -ne 0 ]; then
+       echo "WARNING: Suite failed for Z=${Z} (exit code $EXIT_CODE). Check $LOG_FILE" >&2
+       FAILED=$((FAILED + 1))
+    elif [ ! -f "$OUTPUT_FILE" ]; then
+       echo "WARNING: Output file not created for Z=${Z}" >&2
+       FAILED=$((FAILED + 1))
+    else
+       echo "  Z=${Z} Zsun complete."
+    fi
 
 done
 

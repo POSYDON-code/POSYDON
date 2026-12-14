@@ -52,7 +52,6 @@ __authors__ = [
 
 import os
 import pickle
-import sys
 import time
 import warnings
 from datetime import date
@@ -90,7 +89,7 @@ class IFInterpolator:
     be gained by referencing section 3 of 2411.02376, is required to understand the documentation
     """
 
-    def __init__(self, grids = None, in_keys = None, out_keys = None, max_k = None, load = False, nearest_neighbor_mode = False):
+    def __init__(self, grids = None, in_keys = None, out_keys = None, max_k = None, load = False, nearest_neighbor_mode = False, verbose = False):
         """ Class constructor
 
             Parameters
@@ -106,10 +105,13 @@ class IFInterpolator:
                 The maximum number of k that is considered when optimizing k for each classifier
         """
 
+        self.verbose = verbose
+
         if type(grids) != list and not load:
-            sys.exit("Please provide a list of PSyGrids containing both a training and validation grid to train the interpolator")
+            raise ValueError("Please provide a list of PSyGrids containing both a training and validation grid to train the interpolator")
         elif load:
-            print("Constructed in Loading Mode")
+            if self.verbose:
+                print("Constructed in Loading Mode")
         else:
             self.in_keys = in_keys
 
@@ -120,7 +122,7 @@ class IFInterpolator:
 
             # ============= checks =============
             if "interpolation_class" not in self.discrete_out_keys:
-                sys.exit("The key \"interpolation_class\" needs to be provided as one of the interpolation keys")
+                raise ValueError("The key \"interpolation_class\" needs to be provided as one of the interpolation keys")
 
             self.max_k = max_k
 
@@ -132,8 +134,8 @@ class IFInterpolator:
             self.inside_convex_hull = dict(zip(self.discrete_out_keys, [0] * len(self.discrete_out_keys)))
 
             # variable to control whether or not we are debugging
-            self.debug_mode = False
             self.nearest_neighbor_mode = False
+            self.RNG = np.random.default_rng()
 
     def stats(self, _print = False):
         """ Returns statistics regarding the number of samples that were interpolated with their initial condition outside
@@ -242,13 +244,13 @@ class IFInterpolator:
             not_nans = np.where((num_nans < 2) & (num_nans > 0))[0] # indices of dimensions that should not be nan despite containing nans in neighbors
             nans_tie = np.where(num_nans == 2)[0] # if there is a tie in the number of nans, we flip a coin to decide if output will be nan or not
 
-            if self.debug_mode:
+            if self.verbose:
                 print(final_values)
 
             for tie in nans_tie:
-                coin = np.random.rand() # draws from uniform distribution 0-1
+                coin = self.RNG.random() # draws from uniform distribution 0-1
                 if coin > 0.5:
-                    np.append(not_nans, tie)
+                    not_nans = np.append(not_nans, tie)
 
             # =============== performing general interpolation ==================
 
@@ -322,9 +324,9 @@ class IFInterpolator:
             ])
 
         if self.classifiers is None:
-            sys.exit("Please find classifier hyperparameters before using interpolator")
+            raise ValueError("Please find classifier hyperparameters before using interpolator")
         elif (initial_values <= 0).any():
-            sys.exit("Starting stellar masses and orbital period must be greater than zero")
+            Pwarn("Starting stellar masses and orbital period must be greater than zero", "InterpolationWarning")
 
 
         sn_model = f"S1_{sn_model}_CO_interpolation_class"
@@ -545,8 +547,6 @@ class IFInterpolator:
             self.scaling = scaling
 
             klass_inds = np.where(self.validation_grid["final_classes"][key] == klass)[0]
-
-
             training_final_values = self.training_grid["final_values"][key][self.training_grid["class_inds"][key][klass]]
 
             if klass_inds.shape[0] == 0:
@@ -696,7 +696,8 @@ class IFInterpolator:
                 class_inds = grid_dict["class_inds"][label_name][klass]
 
                 if class_inds.shape[0] < 5:
-                    print(f"too few training samples for {klass} | labelname {label_name}")
+                    if self.verbose:
+                        print(f"too few training samples for {klass} | labelname {label_name}")
                     class_triangulations[klass] = "1NN"
                 else:
 
@@ -704,7 +705,8 @@ class IFInterpolator:
                         normalized_initial_values = grid_dict["normalized_initial_values"]
                         class_triangulations[klass] = Delaunay(normalized_initial_values[class_inds])
                     except:
-                        print(f"geometry wrong for {klass}, using 1NN | labelname {label_name}")
+                        if self.verbose:
+                            print(f"geometry wrong for {klass}, using 1NN | labelname {label_name}")
                         class_triangulations[klass] = "1NN"
 
             triangulations[label_name] = class_triangulations
@@ -799,7 +801,8 @@ class IFInterpolator:
         """
 
         if hasattr(self, "load_mode") and self.load_mode:
-            print("Cannot save interpolator after it has been loaded, only after it has been trained")
+            if self.verbose:
+                print("Cannot save interpolator after it has been loaded, only after it has been trained")
             return
 
         triangulations = self.training_grid.pop("triangulations", None)
@@ -810,9 +813,11 @@ class IFInterpolator:
         try:
             with open(filename, 'wb') as f:
                 pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
-            print(f"Successfully saved interpolator to {filename}")
+            if self.verbose:
+                print(f"Successfully saved interpolator to {filename}")
         except Exception as e:
-            print(f"Error saving interpolator: {e}")
+            if self.verbose:
+                print(f"Error saving interpolator: {e}")
         finally:
             # Restore triangulations so the active in-memory object remains usable
             if triangulations is not None:
@@ -822,7 +827,8 @@ class IFInterpolator:
         self,
         filename,
         sn_model = "SN_MODEL_v2_01",
-        nearest_neighbor_mode = False):
+        nearest_neighbor_mode = False,
+        RNG = None):
         """
         Loads an IFInterpolator instance from a pickle file.
         """
@@ -850,6 +856,8 @@ class IFInterpolator:
         obj.load_mode = True
         obj.discrete_out_keys = new_discrete_out_keys
         obj.nearest_neighbor_mode = nearest_neighbor_mode
+        obj.RNG = RNG if RNG is not None else np.random.default_rng()
+        obj.verbose = self.verbose
 
         # Rebuild triangulations in memory after loading
         if hasattr(obj, "training_grid") and obj.training_grid is not None:

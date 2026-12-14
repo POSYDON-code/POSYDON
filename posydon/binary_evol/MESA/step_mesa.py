@@ -123,40 +123,6 @@ POSYDON_TO_MESA = {
 }
 
 
-def _collect_sn_model_values(sn_row, star_idx):
-    """Build the star.SN_MODEL_* dict from a SN dataset row (short names).
-
-    Parameters
-    ----------
-    sn_row : dict or None
-        Output of PSyRunView.get_SN_data() — keys like 'S1_CO_type'.
-    star_idx : int
-        1 or 2.
-
-    Returns
-    -------
-    dict or None
-    """
-    if sn_row is None:
-        return None
-    prefix = f'S{star_idx}_'
-    co_type = sn_row.get(f'{prefix}CO_type', 'None')
-    if str(co_type) == 'None':
-        return None
-    return {
-        'state':           co_type,
-        'SN_type':         sn_row[f'{prefix}SN_type'],
-        'f_fb':            sn_row[f'{prefix}f_fb'],
-        'mass':            sn_row[f'{prefix}mass'],
-        'spin':            sn_row[f'{prefix}spin'],
-        'm_disk_accreted': sn_row[f'{prefix}m_disk_accreted'],
-        'm_disk_radiated': sn_row[f'{prefix}m_disk_radiated'],
-        'M4':              sn_row[f'{prefix}M4'],
-        'mu4':             sn_row[f'{prefix}mu4'],
-        'h1_mass_ej':      sn_row[f'{prefix}h1_mass_ej'],
-        'he4_mass_ej':     sn_row[f'{prefix}he4_mass_ej'],
-    }
-
 
 def _collect_sn_model_values(sn_row, star_idx):
     """Build the star.SN_MODEL_* dict from a SN dataset row (short names).
@@ -291,8 +257,9 @@ class MesaGridStep:
                 self.interpolation_path = os.path.join(self.grid_path,
                     'interpolators/%s' % os.path.basename(self.grid_name).replace('.h5', ''))
 
-            self.interpolation_filename = os.path.join(self.interpolation_path,
-                "interp.pkl")
+            if self.interpolation_filename is None:
+                self.interpolation_filename = os.path.join(self.interpolation_path, "interp.pkl")
+
             self.load_Interp(self.interpolation_filename)
 
             if (not (hasattr(self, '_psyTrackInterp')
@@ -355,7 +322,8 @@ class MesaGridStep:
         self._Interp = self._Interp.load(
             filename=filename,
             sn_model = self.sn_model,
-            nearest_neighbor_mode = self.interpolation_method == "1NN_1NN"
+            nearest_neighbor_mode = self.interpolation_method == "1NN_1NN",
+            RNG = self.RNG
         )
 
     def close(self):
