@@ -43,6 +43,7 @@ class SimulationProperties:
     default_grid_paths = {"single_HMS_path": os.path.join(PATH_TO_POSYDON_DATA, "single_HMS"),
                           "single_HeMS_path": os.path.join(PATH_TO_POSYDON_DATA, "single_HeMS"),
                           "HMS_HMS_path": os.path.join(PATH_TO_POSYDON_DATA, "HMS-HMS"),
+                          "HMS_HMS_RLO_path": os.path.join(PATH_TO_POSYDON_DATA, "HMS-HMS_RLO"),
                           "CO_HMS_RLO_path": os.path.join(PATH_TO_POSYDON_DATA, "CO-HMS_RLO"),
                           "CO_HeMS_path": os.path.join(PATH_TO_POSYDON_DATA, "CO-HeMS"),
                           "CO_HeMS_RLO_path": os.path.join(PATH_TO_POSYDON_DATA, "CO-HeMS_RLO")}
@@ -301,7 +302,7 @@ class SimulationProperties:
 
     @classmethod
     def from_ini(cls, path, metallicity = None, load_steps=False, RNG=np.random.default_rng(),
-                 verbose=False, **override_sim_kwargs):
+                 verbose=False, use_defaults=True, **override_sim_kwargs):
         """Create a SimulationProperties instance from an inifile.
 
         Parameters
@@ -326,6 +327,11 @@ class SimulationProperties:
         verbose : bool
             Print useful info.
 
+        use_defaults : bool
+            If True (default), the inifile is stacked on top of the default
+            inifile, see `posydon.popsyn.io.parse_inifile`. Use False for a
+            resolved inifile, which already contains all parameters.
+
         **override_sim_kwargs
             Additional keyword arguments that override values specified
             in the .ini file when constructing the SimulationProperties
@@ -337,7 +343,7 @@ class SimulationProperties:
             A new instance of SimulationProperties.
         """
 
-        sim_kwargs = simprop_kwargs_from_ini(path)
+        sim_kwargs = simprop_kwargs_from_ini(path, use_defaults=use_defaults)
 
         sim_kwargs = {**sim_kwargs, **override_sim_kwargs}
 
@@ -534,6 +540,7 @@ class SimulationProperties:
 
         # These steps need these grids:
         step_grid_map = {"step_HMS_HMS": self.HMS_HMS_path,
+                         "step_HMS_HMS_RLO": self.HMS_HMS_RLO_path,
                          "step_CO_HMS_RLO": self.CO_HMS_RLO_path,
                          "step_CO_HeMS": self.CO_HeMS_path,
                          "step_CO_HeMS_RLO": self.CO_HeMS_RLO_path}

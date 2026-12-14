@@ -61,7 +61,6 @@ from posydon.binary_evol.SN.remnant_mass.remnant_finaliser import (
 from posydon.binary_evol.SN.remnant_mass.remnant_mass_prescriptions import (
     get_remnant_mass_prescription,
 )
-from posydon.grids.SN_MODELS import DEFAULT_SN_MODEL
 from posydon.utils.common_functions import (
     inspiral_timescale_from_separation,
     is_None_or_nan,
@@ -69,6 +68,7 @@ from posydon.utils.common_functions import (
     separation_evol_wind_loss,
     set_binary_to_failed,
 )
+from posydon.utils.ini_defaults import section_defaults
 from posydon.utils.posydonerror import ModelError
 
 # binary states without an orbit before the SN
@@ -253,23 +253,7 @@ class StepSN(object):
     .. [13] Richards, S. M., Eldridge, J. J., Briel, M. M., Stevance, H. F., &
         Willcox, R. (2022). arXiv:2208.02407.
     """
-    DEFAULT_KWARGS = {
-        "kick": True,
-        "kick_normalisation": 'one_over_mass',
-        "kick_prescription": 'maxwellian',
-        "sigma_kick_CCSN_NS": 265.0,
-        "mean_kick_CCSN_NS": None,
-        "sigma_kick_CCSN_BH": 265.0,
-        "mean_kick_CCSN_BH": None,
-        "sigma_kick_ECSN": 20.0,
-        "mean_kick_ECSN": None,
-        "no_kick_direct_collapse": False,
-        # other
-        "RNG": None,
-        "verbose": False
-    }
-
-    DEFAULT_KWARGS.update(DEFAULT_SN_MODEL)
+    DEFAULT_KWARGS = {"RNG": None, **section_defaults('step_SN')}
 
     def __init__(self,**kwargs):
         """Set up the stages of the step from the keyword arguments."""
