@@ -328,9 +328,8 @@ class IFInterpolator:
         elif (initial_values <= 0).any():
             Pwarn("Starting stellar masses and orbital period must be greater than zero", "InterpolationWarning")
 
-
+        sn_model_name = sn_model
         sn_model = f"S1_{sn_model}_CO_interpolation_class"
-
         interpolation_class_ind = self.discrete_out_keys.index("interpolation_class")
 
         classes = np.array([
@@ -343,8 +342,17 @@ class IFInterpolator:
         # normalizing initial values
         normalized_initial_values = (np.log10(initial_values) - self.iv_min) / (self.iv_max - self.iv_min)
 
+        # length of one interpolated row: during training only the key being optimized is interpolated
+        if self.is_training:
+            n_continuous = len(self.out_key_dict[self.__normalization_utils["key"]])
+        else:
+            n_continuous = len(self.continuous_keys_for(sn_model_name))
+
         for iv, klass in zip(normalized_initial_values, classes):
             if klass[interpolation_class_ind] == "initial_MT":
+                # no interpolation for initial_MT; numeric outputs are NaN
+                interpolated_values.append(np.full(n_continuous, np.nan))
+                n.append(None)
                 continue
 
             interpolated, meta_data = self.interpolate(iv, klass, sn_model)
@@ -557,11 +565,12 @@ class IFInterpolator:
             self.__normalization_utils = {"transform": Transformer(training_final_values, scaling, self.out_key_dict[key]), "key": key}
             interpolated, classes, _ = self.evaluate(self.validation_grid["initial_values"][klass_inds])
 
-            # evaluate() silently drops binaries predicted as initial_MT from `interpolated`; the same rows
-            # must be dropped from `classes` and from the ground truth, otherwise every later row is misaligned
+            # binaries predicted as initial_MT get NaN rows from evaluate(); drop them from `interpolated`,
+            # `classes` and the ground truth alike so the rows stay aligned
             ic_ind = self.discrete_out_keys.index("interpolation_class")
             keep = classes[:, ic_ind] != "initial_MT"
             classes = classes[keep]
+            interpolated = interpolated[keep]
             predicted_klass_inds = np.where((classes[:, 0] == klass) | (classes[:, 1] == klass))[0]
 
             # needs to be fixed to include any arbitrary SN model but this will do for now
