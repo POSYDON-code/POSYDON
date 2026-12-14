@@ -658,6 +658,7 @@ def create_csv(GRID_TYPES=[],
                INTERPOLATION_METHODS=[],
                PROFILE_NAMES=[],
                CONTROL_GRIDS=[],
+               VALIDATION_GRIDS=[],
                STOP_BEFORE_CARBON_DEPLETION=0,
                RERUN_TYPE='',
                CLUSTER='quest',
@@ -697,6 +698,8 @@ def create_csv(GRID_TYPES=[],
         The profiles which should get interpolated (e.g. radius, logRho, ...)
     CONTROL_GRIDS : list
         Grids used to check the interpolators.
+    VALIDATION_GRIDS : list
+        Grids used to validate the interpolators during training.
     STOP_BEFORE_CARBON_DEPLETION : int
         Flag to stop high mass stars before carbon depletion because of chaotic
         behavior.
@@ -752,6 +755,11 @@ def create_csv(GRID_TYPES=[],
             raise ValueError(f'len(GRID_TYPES) = {len(GRID_TYPES)} != '
                              f'{len(ORIGINAL_COMPRESSIONS)} = '
                              'len(ORIGINAL_COMPRESSIONS)!')
+    elif step_name == 'step_4':
+        # the interpolator training needs a validation grid
+        if len(GRID_SLICES) != len(VALIDATION_GRIDS):
+            raise ValueError(f'len(GRID_SLICES) = {len(GRID_SLICES)} != '
+                             f'{len(VALIDATION_GRIDS)} = len(VALIDATION_GRIDS)!')
     elif (('step_4_' in step_name) or ('step_5' in step_name)):
         # sub steps of the interpolator training need a control grid
         if len(GRID_SLICES) != len(CONTROL_GRIDS):
@@ -765,6 +773,7 @@ def create_csv(GRID_TYPES=[],
     grids_ORIGINAL = []
     processed_grids = []
     interpolation_methods = []
+    validation_grids = []
     interpolators = []
     profile_quantities = []
     profile_interpolators = []
@@ -803,6 +812,13 @@ def create_csv(GRID_TYPES=[],
                                              f'{len(GRID_SLICES[l])} != '
                                              f'{len(GRIDS_COMBINED[l])} ='
                                              f'len(GRIDS_COMBINED[{l}])!')
+                    # check for validation grid in step 4
+                    if step_name == 'step_4':
+                        if len(GRID_SLICES[l]) != len(VALIDATION_GRIDS[l]):
+                            raise ValueError(f'len(GRID_SLICES[{l}]) = '
+                                             f'{len(GRID_SLICES[l])} != '
+                                             f'{len(VALIDATION_GRIDS[l])} ='
+                                             f'len(VALIDATION_GRIDS[{l}])!')
                     # check for combined gird in steps 4 and 5 (incl. supsteps)
                     if (('step_4_' in step_name) or ('step_5' in step_name)):
                         if len(GRID_SLICES[l]) != len(CONTROL_GRIDS[l]):
@@ -880,21 +896,22 @@ def create_csv(GRID_TYPES=[],
                                                 metallicity, compression,
                                                 grid_slice+'_processed.h5'))
                     elif step_name == 'step_4': # TRAIN_INTERPOLATORS
-                        # This step needs the grids to use for the training,
-                        # the grid type, the interpolation methods, and the
-                        # names of the files where the interpolator data gets
-                        # written to.
-                        for method in INTERPOLATION_METHODS:
-                            grids.append(os.path.join(PATH_TO_GRIDS,
-                                          grid_type, VERSION, metallicity,
-                                          compression, grid_slice+'.h5'))
-                            grids_type.append(grid_type)
-                            interpolation_methods.append(method+RLO)
-                            interpolators.append(os.path.join(PATH_TO_GRIDS,
-                                                  grid_type, VERSION,
-                                                  metallicity,
-                                                  'interpolation_objects',
-                                                  'IF_'+method+RLO+'.pkl'))
+                        # This step needs the grids to use for the training
+                        # and validation, the grid type, and the name of the
+                        # file where the interpolator data gets written to.
+                        grids.append(os.path.join(PATH_TO_GRIDS,
+                                      grid_type, VERSION, metallicity,
+                                      compression, grid_slice+'.h5'))
+                        validation_grids.append(os.path.join(PATH_TO_GRIDS,
+                                                 grid_type, VERSION,
+                                                 metallicity, compression,
+                                                 VALIDATION_GRIDS[l][i]+'.h5'))
+                        grids_type.append(grid_type)
+                        interpolators.append(os.path.join(PATH_TO_GRIDS,
+                                              grid_type, VERSION,
+                                              metallicity,
+                                              'interpolation_objects',
+                                              'interp.pkl'))
                         if i==0:
                             interpolator_dir = os.path.join(PATH_TO_GRIDS,
                                                 grid_type, VERSION,
@@ -1096,8 +1113,8 @@ def create_csv(GRID_TYPES=[],
             df['path_to_grid_ORIGINAL'] = grids_ORIGINAL
             df['path_to_processed_grid'] = processed_grids
         elif step_name == 'step_4':
+            df['path_to_validation_grid'] = validation_grids
             df['grid_type'] = grids_type
-            df['interpolation_method'] = interpolation_methods
             df['path_to_interpolator'] = interpolators
         elif step_name == 'step_5':
             df['grid_type'] = grids_type
@@ -1135,6 +1152,12 @@ def create_csv(GRID_TYPES=[],
                 elif step_name == 'step_3':
                     # grid file with ORIGINAL compression needed
                     path = df.at[row,'path_to_grid_ORIGINAL']
+                    if (not os.path.exists(path) and
+                        path not in previously_created_files):
+                        drop_rows.append(row)
+                elif step_name == 'step_4':
+                    # validation grid file needed
+                    path = df.at[row,'path_to_validation_grid']
                     if (not os.path.exists(path) and
                         path not in previously_created_files):
                         drop_rows.append(row)

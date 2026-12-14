@@ -22,9 +22,9 @@ import pandas as pd
 from posydon.binary_evol.binarystar import BINARYPROPERTIES, BinaryStar
 from posydon.binary_evol.singlestar import STARPROPERTIES
 from posydon.config import PATH_TO_POSYDON_DATA
-from posydon.grids.SN_MODELS import SN_MODELS
-from posydon.interpolation.IF_interpolation import IFInterpolator
+from posydon.grids.SN_MODELS import SN_MODELS, get_SN_MODEL_NAME
 from posydon.interpolation.interpolation import psyTrackInterp
+from posydon.interpolation.new_interpolator import IFInterpolator
 from posydon.utils import common_functions as cf
 from posydon.utils.common_functions import (
     CO_radius,
@@ -124,6 +124,7 @@ POSYDON_TO_MESA = {
 }
 
 
+
 def _collect_sn_model_values(sn_row, star_idx):
     """Build the star.SN_MODEL_* dict from a SN dataset row (short names).
 
@@ -165,6 +166,20 @@ class MesaGridStep:
     # parameters set at run time, which are not in the inifile
     RUNTIME_KWARGS = {'metallicity': None,
                       'grid_path': None,
+                      'interpolation_path': None,
+                      'interpolation_filename': None,
+                      'interpolation_method': 'nearest_neighbour',
+                      'save_initial_conditions': True,
+                      'track_interpolation': False,
+                      'stop_method': 'stop_at_max_time', # "stop_at_end"
+                      'stop_star': 'star_1',
+                      'stop_var_name': None,
+                      'stop_value': None,
+                      'stop_interpolate': True,
+                      'RNG': np.random.default_rng(),
+                      'verbose': False,
+                      'SN_MODEL': None
+                      }
                       'RNG': np.random.default_rng()}
     # all other defaults come from the default inifile; subclasses use their
     # own section, steps without a section use the one of step_HMS_HMS
@@ -236,6 +251,7 @@ class MesaGridStep:
             self.load_psyTrackInterp()
 
         self.grid_name = self.grid_name.replace('_%d', '')
+        self.sn_model = kwargs["SN_MODEL"]
 
         # Check interpolation method provided
         self.supported_interp_methods = ['linear_kNN', 'linear3c_kNN',
@@ -245,15 +261,10 @@ class MesaGridStep:
             # Set the interpolation path
             if self.interpolation_path is None:
                 self.interpolation_path = os.path.join(self.grid_path,
-                    'interpolators/%s' % self.interpolation_method)
+                    'interpolators/%s' % os.path.basename(self.grid_name).replace('.h5', ''))
 
-            # Set the interpolation filename
             if self.interpolation_filename is None:
-                self.interpolation_filename = os.path.join(self.interpolation_path,
-                    os.path.basename(self.grid_name).replace('h5', 'pkl'))
-            else:
-                self.interpolation_filename = os.path.join(self.interpolation_path,
-                                                      self.interpolation_filename)
+                self.interpolation_filename = os.path.join(self.interpolation_path, "interp.pkl")
 
             self.load_Interp(self.interpolation_filename)
 
@@ -270,6 +281,7 @@ class MesaGridStep:
         self.flush_history = False
         self.flush_entries = None
         self._find_boundaries()
+
 
     def _find_boundaries(self):
         """Infer the grid boundaries (min/max of masses and orbital period)."""
@@ -312,8 +324,13 @@ class MesaGridStep:
             data_download(confirm=True, missing_file=filename)
 
         # Load interpolator
-        self._Interp = IFInterpolator()
-        self._Interp.load(filename=filename)
+        self._Interp = IFInterpolator(load = True)
+        self._Interp = self._Interp.load(
+            filename=filename,
+            sn_model = self.sn_model,
+            nearest_neighbor_mode = self.interpolation_method == "1NN_1NN",
+            RNG = self.RNG
+        )
 
     def close(self):
         """Close the inteprolator."""
@@ -338,9 +355,15 @@ class MesaGridStep:
             max_MESA_sim_time = self.closest_binary.binary_history[key][-1]
 
         elif self.interpolation_method in self.supported_interp_methods:
-            self.final_values, self.classes = self._Interp.evaluate(self.binary)
+            sn_model = get_SN_MODEL_NAME(vars(self.binary.properties.step_SN))
+            self.final_values, self.classes, _ = self._Interp.evaluate(self.binary, sn_model = sn_model)
 
-            max_MESA_sim_time = self.final_values[POSYDON_TO_MESA['binary']['time']]
+            self.final_values = dict(zip(self._Interp.continuous_keys_for(sn_model), self.final_values[0]))
+
+            self.classes = dict(zip(self._Interp.discrete_out_keys, self.classes[0]))
+            max_MESA_sim_time = self.final_values[
+                POSYDON_TO_MESA['binary']['time']
+            ]
         else:
             raise ValueError("unknown interpolation method: {}".format(self.interpolation_method))
 
@@ -860,14 +883,14 @@ class MesaGridStep:
 
         # update nearest neighbor core collapse quantites
         if interpolation_class != 'unstable_MT':
-            for SN_MODEL_NAME in SN_MODELS.keys():
-                sn_row = cb.get_SN_data(SN_MODEL_NAME)
-                for i, star in enumerate(stars):
-                    if not stars_CO[i]:
-                        values = _collect_sn_model_values(sn_row, i + 1)
-                    else:
-                        values = None
-                    setattr(star, SN_MODEL_NAME, values)
+            SN_MODEL_NAME = get_SN_MODEL_NAME(vars(binary.properties.step_SN))
+            sn_row = cb.get_SN_data(SN_MODEL_NAME)
+            for i, star in enumerate(stars):
+                if not stars_CO[i]:
+                    values = _collect_sn_model_values(sn_row, i + 1)
+                else:
+                    values = None
+                setattr(star, SN_MODEL_NAME, values)
 
     def initial_final_interpolation(self, star_1_CO=False, star_2_CO=False):
         """Update the binary through initial-final interpolation."""
@@ -1017,31 +1040,33 @@ class MesaGridStep:
 
         # update interpolated core collapse quantites
         if interpolation_class != 'unstable_MT':
-            for SN_MODEL_NAME in SN_MODELS.keys():
-                for i, star in enumerate(stars):
-                    col_name = f'S{i+1}_{SN_MODEL_NAME}_CO_type'
-                    if (not stars_CO[i] and self.classes[col_name] != 'None'):
-                        values = {}
-                        for key in ['state', 'SN_type', 'f_fb', 'mass', 'spin',
-                                    'm_disk_accreted', 'm_disk_radiated', 'M4',
-                                    'mu4', 'h1_mass_ej', 'he4_mass_ej']:
-                            if key == "state":
-                                state = self.classes[col_name]
-                                values[key] = state
-                            elif key == "SN_type":
-                                col_name = f'S{i+1}_{SN_MODEL_NAME}_{key}'
-                                values[key] = self.classes[col_name]
-                            elif f'S{i+1}_{SN_MODEL_NAME}_{key}' in fv:
-                                col_name = f'S{i+1}_{SN_MODEL_NAME}_{key}'
-                                values[key] = fv[col_name]
-                            else:
-                                Pwarn(f"S{i+1}_{SN_MODEL_NAME}_{key} not "
-                                      "found in fv", "UnsupportedModelWarning")
-                                values = None
-                                break
-                        setattr(star, SN_MODEL_NAME, values)
-                    else:
-                        setattr(star, SN_MODEL_NAME, None)
+
+            SN_MODEL_NAME = get_SN_MODEL_NAME(vars(binary.properties.step_SN))
+
+            for i, star in enumerate(stars):
+                col_name = f'S{i+1}_{SN_MODEL_NAME}_CO_type'
+                if (not stars_CO[i] and self.classes[col_name] != 'None'):
+                    values = {}
+                    for key in ['state', 'SN_type', 'f_fb', 'mass', 'spin',
+                                'm_disk_accreted', 'm_disk_radiated', 'M4',
+                                'mu4', 'h1_mass_ej', 'he4_mass_ej']:
+                        if key == "state":
+                            state = self.classes[col_name]
+                            values[key] = state
+                        elif key == "SN_type":
+                            col_name = f'S{i+1}_{SN_MODEL_NAME}_{key}'
+                            values[key] = self.classes[col_name]
+                        elif f'S{i+1}_{SN_MODEL_NAME}_{key}' in fv:
+                            col_name = f'S{i+1}_{SN_MODEL_NAME}_{key}'
+                            values[key] = fv[col_name]
+                        else:
+                            Pwarn(f"S{i+1}_{SN_MODEL_NAME}_{key} not "
+                                    "found in fv", "UnsupportedModelWarning")
+                            values = None
+                            break
+                    setattr(star, SN_MODEL_NAME, values)
+                else:
+                    setattr(star, SN_MODEL_NAME, None)
 
     # STOPPING METHODS
 
@@ -1278,6 +1303,7 @@ class MesaGridStep:
         v_t = (t - t_before) * slope + v_before
 
         return v_t
+
 
 
 class MS_MS_step(MesaGridStep):
