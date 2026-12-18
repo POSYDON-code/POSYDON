@@ -726,19 +726,16 @@ If the energy budget is less than the binding energy, the system is merged.
 Step Supernova
 ~~~~~~~~~~~~~~
 
-This step performs the core-collapse supernova evolution of the star.
-Multiple prescriptions are implemented and can be selected.
-If a pretrained prescription is used (``use_interp_values=True``), interpolators are available to speed up the calculation and predict additional properties of the collapse, such as the spin.
-The collection of trained prescriptions can be found in the ``MODELS.py`` file at ``posydon/grids/MODELS.py``.
+This step performs the core collapse of the star, its supernova, the natal kick of the remnant and the change of the orbit.
+The prescriptions that can be selected are described in :ref:`supernova_models`.
+With ``use_interp_values=True``, the step uses the outcome of the collapse interpolated from the post-processed grids during ``step_MESA``. This is faster and also gives additional properties of the collapse, such as the spin.
+The supernova models with trained interpolators are listed in ``posydon/grids/SN_MODELS.py``.
 
 .. warning::
-  If you want to use a combination that does not have a trained model, please turn off ``use_interp_values``,
-  otherwise your population runs will fail! Depending on ``use_core_masses``,
-  the core masses or stellar profiles are used to determine the supernova properties.
-
-
-
-
+  With ``use_interp_values=True``, the options must match one of these models,
+  otherwise the step raises an error when it is set up. To use another combination,
+  set ``use_interp_values=False``. Depending on ``use_profiles`` and ``use_core_masses``,
+  the stellar profiles or the core masses are then used to compute the outcome.
 
 .. list-table::
   :widths: 10 80 10
@@ -759,77 +756,82 @@ The collection of trained prescriptions can be found in the ``MODELS.py`` file a
     - ``None``
 
   * - ``mechanism``
-    - | The mechanism used for the supernova.
+    - | The core-collapse mechanism. It decides whether the star explodes and gives the remnant mass.
 
-      * ``'direct'``
       * ``'Fryer+12-rapid'``
       * ``'Fryer+12-delayed'``
       * ``'Sukhbold+16-engine'``
       * ``'Patton&Sukhbold20-engine'``
+      * ``'Couch+20-engine'``
+      * ``'direct'``: the He core collapses, or the whole star with ``conserve_hydrogen_envelope=True``
+      * ``'direct_he_core'``: deprecated, the same as ``'direct'`` with ``conserve_hydrogen_envelope=False``
+
+      | ``'Maltsev+25-engine'`` is not available in this version of POSYDON: ``'Patton&Sukhbold20-engine'`` with engine ``'N20'`` is used instead, with a warning.
     - ``'Fryer+12-delayed'``
 
   * - ``engine``
-    - | The engine used for the supernova.
-      | Relevant for ``'Sukhbold+16-engine'`` and ``'Patton&Sukhbold20-engine'`` mechanisms.
+    - | The engine of the mechanism.
 
-      * ``''``
-      * ``'N20'``
-      * ``'S19.8'``
-      * ``'W15'``
-      * ``'W20'``
-      * ``'W18'``
+      * ``'Sukhbold+16-engine'``: ``'N20'``, ``'S19.8'``, ``'W15'``, ``'W18'`` or ``'W20'``
+      * ``'Patton&Sukhbold20-engine'``: ``'N20'``, ``'S19.8'``, ``'W15'``, ``'W18'``, ``'W20'`` or ``'Ertl2020'``
+      * ``'Couch+20-engine'``: the turbulence strength, as a string: ``'1.0'``, ``'1.2'``, ``'1.23'``, ``'1.25'``, ``'1.27'``, ``'1.3'`` or ``'1.4'``
+
+      | Not used by the other mechanisms.
     - ``''``
 
   * - ``PISN``
-    - | The prescription used for pair-instability supernova.
+    - | The prescription for pair instability.
 
-      * ``None``
-      * ``'Marchant+19'``
       * ``'Hendriks+23'``
+      * ``'Marchant+19'``
+      * a number: stars with a He core above this mass (Msun) have their remnant mass capped at it
+      * ``None``: no pair instability
     - ``'Hendriks+23'``
 
   * - ``PISN_CO_shift``
-    - | The shift in CO core mass for the start of the Hendriks+23 PPI prescription
+    - | Shift (Msun) of the CO core mass range of the ``'Hendriks+23'`` prescription.
     - ``0.0``
 
   * - ``PPI_extra_mass_loss``
-    - | Additional PPI mass loss for the Hendriks+23 prescription
+    - | Extra mass (Msun) lost in the pulses of the ``'Hendriks+23'`` prescription.
+      | The negative default reduces the mass lost, to reproduce Farag et al. (2022); see :ref:`supernova_models`.
     - ``-20.0``
 
   * - ``ECSN``
-    - | The prescription used for electron-capture supernova.
+    - | The prescription for electron-capture supernovae.
 
-      * ``'Tauris+15'``
-      * ``'Podsiadlowksi+04'``
+      * ``'Tauris+15'``: limits on the CO core mass
+      * ``'Podsiadlowski+04'``: limits on the He core mass
+      * ``None``: no electron-capture supernovae
     - ``'Tauris+15'``
 
   * - ``conserve_hydrogen_envelope``
-    - | Conserve the hydrogen envelope during the supernova.
+    - | If ``True``, the whole star collapses, including its hydrogen envelope; otherwise only its He core collapses.
     - ``False``
 
-  *  - ``conserve_hydrogen_PPI``
-     - | Include the hydrogen envelope during the calculation of the
-       | PPI mass loss with the Hendriks+23 prescription
-     - ``False``
+  * - ``conserve_hydrogen_PPI``
+    - | If ``True``, the pulses of the ``'Hendriks+23'`` prescription remove mass from the whole star; otherwise from its He core.
+    - ``False``
 
   * - ``max_neutrino_mass_loss``
-    - | The maximum mass loss due to neutrinos.
+    - | The maximum baryonic mass (Msun) lost to neutrinos during the collapse.
     - ``0.5``
 
   * - ``max_NS_mass``
-    - | The maximum mass of a neutron star.
+    - | The maximum NS mass (Msun): remnants with a gravitational mass at or above it are BHs.
     - ``2.5``
 
   * - ``use_interp_values``
-    - | Use interpolation values for the supernova properties, which are calculated during ``step_MESA``.
+    - | Use the outcome of the collapse interpolated from the post-processed grids during ``step_MESA``, when it is consistent with the star; otherwise compute it.
+      | For pair-instability candidates, the pulsations are always computed.
     - ``True``
 
   * - ``use_profiles``
-    - | Use profiles for the supernova.
+    - | Collapse the stellar profile, when the star has one, to get the mass, spin and disk of a BH and the ejecta.
     - ``True``
 
   * - ``use_core_masses``
-    - | Use core masses for the supernova.
+    - | Use the core masses at carbon depletion (classical population synthesis), with the BH spin from the angular momentum of the star.
     - ``True``
 
   * - ``allow_spin_None``
@@ -837,40 +839,71 @@ The collection of trained prescriptions can be found in the ``MODELS.py`` file a
     - ``False``
 
   * - ``approx_at_he_depletion``
-    - | Approximate at helium depletion.
+    - | Only for ``'Patton&Sukhbold20-engine'``: approximate the CO core at He depletion from the CO core mass at carbon depletion, instead of taking it from the star or its history.
     - ``False``
 
   * - ``kick``
-    - | Apply a kick to the remnant.
+    - | Apply a natal kick to the remnant.
+      | If ``False``, the kick velocity is zero, but the mass lost in the supernova still changes the orbit and can disrupt the binary.
     - ``True``
 
   * - ``kick_normalisation``
-    - | The normalisation method for the kick.
+    - | The factor that multiplies the kick velocity.
 
-      * ``'one_minus_fallback'``
-      * ``'one_over_mass'``
-      * ``'NS_one_minus_fallback_BH_one'``
-      * ``'one'``
-      * ``'zero'``
-      * ``'asym_ej'``
-      * ``'linear'``
-      * ``'log_normal'``
+      * ``'one_minus_fallback'``: 1 - f_fb
+      * ``'one_over_mass'``: 1.4 Msun / m_BH for BHs, 1 for NSs
+      * ``'NS_one_minus_fallback_BH_one'``: 1 - f_fb for NSs, 1 for BHs
+      * ``'one'``: 1
+      * ``'zero'``: 0
+
+      | The values ``'asym_ej'`` and ``'linear'`` are deprecated: they set ``kick_prescription`` instead, with a factor of 1.
     - ``'one_over_mass'``
 
+  * - ``kick_prescription``
+    - | The distribution of the kick velocity.
+
+      * ``'maxwellian'``: Hobbs et al. (2005)
+      * ``'log_normal'``: Disberg & Mandel (2025)
+      * ``'asym_ej'``: Janka (2017)
+      * ``'linear'``: Richards et al. (2022)
+    - ``'maxwellian'``
+
   * - ``sigma_kick_CCSN_NS``
-    - | The standard deviation of the kick velocity for core-collapse supernova neutron stars.
+    - | The dispersion (km/s, Maxwellian) or shape (log-normal) of the kick distribution of NSs from core-collapse supernovae.
+      | ``None``: no kick.
     - ``265.0``
+
+  * - ``mean_kick_CCSN_NS``
+    - | The median (km/s) of the log-normal kick distribution of NSs from core-collapse supernovae.
+      | ``None``: exp(5.60) km/s.
+    - ``None``
 
   * - ``sigma_kick_CCSN_BH``
-    - | The standard deviation of the kick velocity for core-collapse supernova black holes.
+    - | The dispersion (km/s, Maxwellian) or shape (log-normal) of the kick distribution of BHs from core-collapse supernovae.
+      | ``None``: no kick.
     - ``265.0``
 
+  * - ``mean_kick_CCSN_BH``
+    - | The median (km/s) of the log-normal kick distribution of BHs from core-collapse supernovae.
+      | ``None``: exp(5.60) km/s.
+    - ``None``
+
   * - ``sigma_kick_ECSN``
-    - | The standard deviation of the kick velocity for electron-capture supernova.
+    - | The dispersion (km/s, Maxwellian) or shape (log-normal) of the kick distribution of remnants of electron-capture supernovae.
+      | ``None``: no kick.
     - ``20.0``
 
+  * - ``mean_kick_ECSN``
+    - | The median (km/s) of the log-normal kick distribution of remnants of electron-capture supernovae.
+      | ``None``: exp(5.60) km/s.
+    - ``None``
+
+  * - ``no_kick_direct_collapse``
+    - | If ``True``, BHs formed by direct collapse (f_fb = 1) get no natal kick.
+    - ``False``
+
   * - ``verbose``
-    - | Enables verbose mode.
+    - | Print messages about each stage of the collapse.
     - ``False``
 
 Step Double Compact Object
