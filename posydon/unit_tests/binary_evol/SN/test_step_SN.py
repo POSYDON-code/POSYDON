@@ -457,16 +457,30 @@ class TestInterpolatedPath:
         assert star.metallicity == 1.0
         assert star.co_core_mass == 10.0
 
-    @mark.parametrize("SN_type, state, mass", [
-        ("PPISN", "BH", 40.0), ("CCSN", "BH", 60.0),
-        ("PISN", "massless_remnant", 0.0)])
-    def test_used_for_PPISN_candidates(self, step, SN_type, state, mass):
+    def test_CCSN_used_for_PPISN_candidates(self, step):
         star = make_star(50.0)              # PPISN candidate
+        star.SN_MODEL_v2_01 = self.outcome(mass=60.0)
+        assert step.collapse_star(star) is None
+        assert (star.SN_type, star.state, star.mass) == ("CCSN", "BH", 60.0)
+
+    @mark.parametrize("SN_type, state, mass", [
+        ("PPISN", "BH", 30.0), ("PISN", "massless_remnant", 0.0)])
+    def test_pulsations_computed_for_PPISN_candidates(self, step, SN_type,
+                                                      state, mass):
+        # an interpolated PPISN or PISN is not used: the pulsations are
+        # computed from the star's core masses
+        star = make_star(58.0)              # PPISN candidate with pulsations
         star.SN_MODEL_v2_01 = self.outcome(SN_type=SN_type, state=state,
                                            mass=mass)
-        assert step.collapse_star(star) is None
-        assert (star.SN_type, star.state, star.mass) == (SN_type, state,
-                                                         mass)
+        with warns(pw.ApproximationWarning,
+                   match="not used for pair-instability candidates"):
+            assert step.collapse_star(star) is None
+        computed = make_star(58.0)
+        assert make_step().collapse_star(computed) is None
+        assert computed.SN_type == "PPISN"
+        assert (star.SN_type, star.state, star.f_fb) == (
+            computed.SN_type, computed.state, computed.f_fb)
+        assert star.mass == approx(computed.mass)
 
     def test_WD(self, step):
         star = make_star(1.0)

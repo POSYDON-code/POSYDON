@@ -21,14 +21,14 @@ from posydon.utils.common_functions import CO_radius
 from posydon.utils.limits_thresholds import THRESHOLD_CENTRAL_ABUNDANCE
 from posydon.utils.posydonwarning import Pwarn
 
-# Interpolated SN types accepted for each SN type of the star. PPISN and PISN
-# candidates end as a CCSN, PPISN or PISN depending on their remnant mass, so
-# all three are accepted for them.
+# Interpolated SN types accepted for each SN type of the star. For PPISN and
+# PISN candidates only an interpolated CCSN (no pulsations) is used; an
+# interpolated PPISN or PISN is recomputed with the pulsation prescription.
 ACCEPTED_SN_TYPES = {
     "WD": ("WD",),
     "CCSN": ("CCSN",),
-    "PPISN": ("CCSN", "PPISN", "PISN"),
-    "PISN": ("CCSN", "PPISN", "PISN"),
+    "PPISN": ("CCSN",),
+    "PISN": ("CCSN",),
 }
 
 
@@ -99,6 +99,9 @@ class InterpCollapse:
     def _problem(self,outcome,SN_type):
         """Why the interpolated outcome cannot be used, or None."""
         if outcome['SN_type'] not in ACCEPTED_SN_TYPES[SN_type]:
+            if SN_type in ("PPISN", "PISN"):
+                return (f"The interpolated {outcome['SN_type']} is not used "
+                        "for pair-instability candidates.")
             return (f"The SN_type does not match the star: {SN_type}"
                     f"!={outcome['SN_type']}.")
         if not check_SN_CO_match(outcome['SN_type'], outcome['state']):
