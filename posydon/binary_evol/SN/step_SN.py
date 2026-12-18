@@ -143,7 +143,7 @@ class StepSN(object):
 
         * 'Tauris+15' : limits on the CO core mass from [4]_.
         * 'Podsiadlowski+04' : limits on the He core mass from [7]_.
-        * 'No_ECSN' or None : no electron-capture supernovae.
+        * None : no electron-capture supernovae.
 
     conserve_hydrogen_envelope : bool
         If True, the whole star collapses, including its H envelope;

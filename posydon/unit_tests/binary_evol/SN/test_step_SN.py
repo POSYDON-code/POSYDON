@@ -181,8 +181,8 @@ class TestSNType:
         ("Podsiadlowski+04", "Hendriks+23", 0.5, "WD"),     # He core 1.025
         ("Podsiadlowski+04", "Hendriks+23", 1.2, "ECSN"),    # He core 1.9
         ("Podsiadlowski+04", "Hendriks+23", 2.0, "CCSN"),    # He core 2.9
-        ("No_ECSN", "Hendriks+23", 1.0, "WD"),
-        ("No_ECSN", "Hendriks+23", 1.4, "CCSN"),
+        (None, "Hendriks+23", 1.0, "WD"),
+        (None, "Hendriks+23", 1.4, "CCSN"),
         ("Tauris+15", "Hendriks+23", 50.0, "PPISN"),
         ("Tauris+15", "Hendriks+23", 120.0, "CCSN"),         # above the gap
         ("Tauris+15", "Marchant+19", 40.0, "PPISN"),         # He core 50.4

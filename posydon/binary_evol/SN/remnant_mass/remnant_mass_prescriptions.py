@@ -53,16 +53,15 @@ def ECSN_mass_Podsiadlowski(star):
     """ECSN remnant: a NS with a baryonic mass of 1.38 Msun."""
     return 1.38, 0.0, "NS"
 
-def ECSN_mass_No_ECSN(star):
+def ECSN_mass_None(star):
     """Fail: without an ECSN prescription, no star can be an ECSN."""
     raise ValueError("A star was classified as ECSN with the ECSN option "
-                     "'No_ECSN'.")
+                     "None.")
 
 ECSN_MASS_OPTIONS = {
     "Tauris+15":ECSN_mass_Tauris,
     "Podsiadlowski+04":ECSN_mass_Podsiadlowski,
-    "No_ECSN":ECSN_mass_No_ECSN,
-    None:ECSN_mass_No_ECSN,
+    None:ECSN_mass_None,
 }
 
 class PPISN_Mass_Base(ABC):

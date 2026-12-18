@@ -14,12 +14,12 @@ def get_ECSN_prescription(**kwargs):
         return ECSN_check_Tauris15(**kwargs)
     elif option=="Podsiadlowski+04":
         return ECSN_check_Podsiadlowski04(**kwargs)
-    elif option=="No_ECSN" or (option is None):
+    elif option is None:
         return ECSN_check_None(**kwargs)
     else:
         raise ValueError(
             f"Invalid option {option} given to ECSN prescription. Valid "
-            "options are 'Tauris+15', 'Podsiadlowski+04', 'No_ECSN' or None."
+            "options are 'Tauris+15', 'Podsiadlowski+04' or None."
         )
 
 class ECSN_check_base(ABC):
