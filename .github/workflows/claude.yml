@@ -26,7 +26,7 @@ jobs:
       - uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          show_full_output: true  # DEBUG: to delete after testing why its failing
+          show_full_output: true  # DEBUG: to delete after determining why its failing
           claude_args: |
             --model ${{ fromJSON(vars.CLAUDE_CONFIG || '{}').model || 'claude-sonnet-5-5' }}
             --effort ${{ fromJSON(vars.CLAUDE_CONFIG || '{}').effort || 'medium' }}
