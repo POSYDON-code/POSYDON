@@ -16,12 +16,13 @@ from posydon.CLI.io import (
     clear_previous_lines,
     create_bash_submit_rescue_script,
     create_batch_rescue_script,
-    merge_script_name,
+    ensure_merge_script,
     print_error,
     print_separator_line,
     print_success,
     read_run_settings,
     scheduler_for_run,
+    settings_for_check,
 )
 from posydon.CLI.schedulers import get_scheduler
 from posydon.popsyn.io import RESOLVED_INI_SUFFIX, binarypop_kwargs_from_ini
@@ -30,7 +31,7 @@ from posydon.utils.common_functions import convert_metallicity_to_string
 from posydon.utils.posydonwarning import Pwarn
 
 # Messages written by the schedulers when the walltime is exceeded
-TIME_LIMIT_MESSAGES = ("DUE TO TIME LIMIT",)
+TIME_LIMIT_MESSAGES = ("DUE TO TIME LIMIT", "job killed: walltime")
 
 def get_ini_file(args):
     '''Find and select the INI file for the population synthesis run.
@@ -324,7 +325,7 @@ def get_expected_batch_count(run_folder, str_met):
     """
     settings = read_run_settings(run_folder)
     if settings is not None:
-        count = settings.get('job_array')
+        count = settings.get('n_tasks')
         return int(count) if count is not None else None
 
     # runs set up before popsyn_jobs.json existed used SLURM
@@ -772,14 +773,14 @@ def handle_batches_complete(args, missing_files, batch_status):
         print("Please resubmit the merge jobs to generate the population files.")
 
         if get_user_confirmation("Would you like to resubmit the merge jobs? (yes/no): "):
-            scheduler = get_run_scheduler(args)
             all_succeeded = True
             for met in missing_files:
-                str_met = convert_metallicity_to_string(met)
-                script_path = os.path.join(
-                    args.run_folder,
-                    merge_script_name(str_met, scheduler)
-                )
+                settings, scheduler = settings_for_check(
+                    args, args.run_folder,
+                    convert_metallicity_to_string(met))
+                # written if the run was set up for another scheduler
+                script_path = ensure_merge_script(args.run_folder, met,
+                                                  scheduler, settings)
                 if not submit_job(script_path, scheduler): #pragma: no cover
                     all_succeeded = False
 

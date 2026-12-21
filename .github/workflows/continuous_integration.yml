@@ -1,11 +1,9 @@
 name: POSYDON Continuous Integration
 
 on:
+  # every pull request, including stacked ones whose base is another
+  # feature branch (e.g. a PR building on another open PR)
   pull_request:
-    branches:
-      - main
-      - 'v2.*'
-      - 'v2.**'
 
 jobs:
   test:
