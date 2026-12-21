@@ -1,19 +1,19 @@
-name: POSAIDON review
+name: POSYDON-bot review
 on:
   issue_comment:
     types: [created]
 permissions:
-  contents: read   # the agent posts via the posaidon account, so this workflow needs no write access
+  contents: read   # the agent posts via the posydon-bot account, so this workflow needs no write access
 jobs:
   review:
     if: |
       github.event.issue.pull_request &&
-      contains(github.event.comment.body, '@posaidon') &&
+      contains(github.event.comment.body, '@posydon-bot') &&
       contains(fromJSON(vars.CLAUDE_CONFIG || '{}').users, github.event.comment.user.login)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
-      group: posaidon-${{ github.event.issue.number }}
+      group: posydon-bot-${{ github.event.issue.number }}
     env:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       AGENT_ID: agent_01DEnA4zhd5qGFajZkyzLTwh
