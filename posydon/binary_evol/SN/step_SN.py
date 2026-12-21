@@ -57,7 +57,7 @@ from posydon.binary_evol.SN.profile_collapse import (
     get_ejecta_element_mass_at_collapse,
 )
 from posydon.config import PATH_TO_POSYDON_DATA
-from posydon.grids.SN_MODELS import DEFAULT_SN_MODEL, get_SN_MODEL_NAME
+from posydon.grids.SN_MODELS import get_SN_MODEL_NAME
 from posydon.utils.common_functions import (
     CO_radius,
     calculate_Patton20_values_at_He_depl,
@@ -69,6 +69,7 @@ from posydon.utils.common_functions import (
     set_binary_to_failed,
 )
 from posydon.utils.data_download import data_download
+from posydon.utils.ini_defaults import section_defaults
 from posydon.utils.interpolators import interp1d
 from posydon.utils.limits_thresholds import (
     NEUTRINO_MASS_LOSS_UPPER_LIMIT,
@@ -249,24 +250,10 @@ class StepSN(object):
          E. Laplace, 2025,  A&A, 700, A20. Explodability criteria for the neutrino-driven
          supernova mechanism
     """
-    DEFAULT_KWARGS = {
-        # kick physics
-        "kick": True,
-        "kick_normalisation": 'one_over_mass',
-        "kick_prescription": 'maxwellian',
-        "sigma_kick_CCSN_NS": 265.0,
-        "mean_kick_CCSN_NS": None,
-        "sigma_kick_CCSN_BH": 265.0,
-        "mean_kick_CCSN_BH": None,
-        "sigma_kick_ECSN": 20.0,
-        "mean_kick_ECSN": None,
-        "no_kick_direct_collapse": False,
-        # other
-        "RNG": None,
-        "verbose": False
-    }
-    # add core collapse physics
-    DEFAULT_KWARGS.update(DEFAULT_SN_MODEL)
+    # the random number generator is set at run time; all other defaults
+    # (kick and core-collapse physics) come from the [step_SN] section of the
+    # default inifile
+    DEFAULT_KWARGS = {"RNG": None, **section_defaults('step_SN')}
 
 
     def __init__(self, **kwargs):
@@ -376,7 +363,8 @@ class StepSN(object):
                     filename = os.path.join(self.path_to_Patton_datasets,
                                             file_name)
                     if not os.path.exists(filename):
-                        data_download(set_name='auxiliary')
+                        data_download(set_name='auxiliary', confirm=True,
+                                      missing_file=filename)
 
                     # Reading the dataset
                     data = np.loadtxt(filename, skiprows=6, dtype='str')
@@ -411,7 +399,7 @@ class StepSN(object):
                 CO_core_params_sc, sc_target = format_data_Patton20(
                     'Kepler_sc_table.dat')
 
-                n_neighbors = 5
+                n_neighbors = 1
 
                 if self.verbose:
                     print('Training the classifier ...')
@@ -2634,7 +2622,8 @@ class Sukhbold16_corecollapse(object):
             filename = os.path.join(path_engine_dataset,
                                     "results_" + self.engine + "_table.csv")
             if not os.path.exists(filename):
-                data_download(set_name='auxiliary')
+                data_download(set_name='auxiliary', confirm=True,
+                              missing_file=filename)
 
             Engine_data = read_csv(filename)
 
@@ -2827,7 +2816,8 @@ class Couch20_corecollapse(object):
             # Check if interpolation files exist
             filename = os.path.join(path_to_Couch_datasets, 'explDatsSTIR2.json')
             if not os.path.exists(filename):
-                data_download(set_name='auxiliary')
+                data_download(set_name='auxiliary', confirm=True,
+                              missing_file=filename)
 
             Couch_data_file = open(filename)
             Couch_data = json.load(Couch_data_file)
