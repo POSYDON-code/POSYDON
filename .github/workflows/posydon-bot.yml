@@ -1,0 +1,45 @@
+name: POSYDON-bot review
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read   # the agent posts via the posydon-bot account, so this workflow needs no write access
+jobs:
+  review:
+    if: |
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@posydon-bot') &&
+      contains(fromJSON(vars.CLAUDE_CONFIG || '{}').users, github.event.comment.user.login)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: posydon-bot-${{ github.event.issue.number }}
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      AGENT_ID: agent_01DEnA4zhd5qGFajZkyzLTwh
+      VAULT_ID: vlt_011CiDnLrVA9BwUZo9R3UTBN
+      ENVIRONMENT_ID: env_01TJh3jXYEdDJU7hKjJS4bz8
+      PR_URL: ${{ github.event.issue.html_url }}
+      COMMENTER: ${{ github.event.comment.user.login }}
+      COMMENT_BODY: ${{ github.event.comment.body }}
+    steps:
+      - name: Start review session
+        run: |
+          set -euo pipefail
+          API=https://api.anthropic.com/v1
+          H=(-H "x-api-key: $ANTHROPIC_API_KEY"
+             -H "anthropic-version: 2023-06-01"
+             -H "anthropic-beta: managed-agents-2026-04-01"
+             -H "content-type: application/json")
+
+          # 1. Create the session
+          BODY=$(jq -n --arg a "$AGENT_ID" --arg v "$VAULT_ID" --arg e "$ENVIRONMENT_ID" \
+            '{agent:{type:"agent",id:$a}, vault_ids:[$v], environment_id:$e}')
+          SESSION_ID=$(curl -sS --fail-with-body "$API/sessions?beta=true" "${H[@]}" -d "$BODY" | jq -r '.id')
+          echo "Session: $SESSION_ID"
+
+          # 2. Send the review request
+          MSG=$(printf 'Review request from @%s on %s\n\nTheir comment:\n%s' "$COMMENTER" "$PR_URL" "$COMMENT_BODY")
+          EVENT=$(jq -n --arg t "$MSG" '{events:[{type:"user.message", content:[{type:"text", text:$t}]}]}')
+          curl -sS --fail-with-body "$API/sessions/$SESSION_ID/events?beta=true" "${H[@]}" -d "$EVENT"
+          echo "Review request sent. Follow the session in the Claude Console."
