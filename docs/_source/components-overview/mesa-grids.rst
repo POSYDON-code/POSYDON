@@ -36,3 +36,13 @@ Learn more about the MESA ini file content and how to use it in your own code.
 .. toctree::
 
    mesa_grids/inifile
+
+Job schedulers
+~~~~~~~~~~~~~~
+
+Learn how to run grids, populations and the pipeline with SLURM, and how the
+scheduler layer of the command line tools works.
+
+.. toctree::
+
+   job_schedulers
